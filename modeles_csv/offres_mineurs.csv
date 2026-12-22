@@ -1,0 +1,2 @@
+date_utc,miner_id,price_eur,power_th_s,efficiency_w_th,electricity_usd_kwh,service_usd_th_day,discount_fraction,upgrade_eur_th,resale_net_eur
+2026-01-01,EXEMPLE-20TH,400,20,15,0.05,0.0089,0.10,20,120

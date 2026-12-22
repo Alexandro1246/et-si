@@ -1,0 +1,5 @@
+event_id,timestamp_utc,account,asset,event_type,quantity,unit_price,currency,fee,fee_currency,transfer_id
+EX-001,2026-01-02T09:00:00Z,Exemple courtier,EUR,deposit,1000,,EUR,,,
+EX-002,2026-01-02T10:00:00Z,Exemple courtier,BTC,buy,0.005,72000,EUR,0.94,EUR,
+EX-003,2026-01-03T10:00:00Z,Exemple courtier,BTC,transfer_out,0.002,,,,,TR-1
+EX-004,2026-01-03T10:20:00Z,Exemple portefeuille,BTC,transfer_in,0.002,,,,,TR-1

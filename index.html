@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Et si</title>
+<meta name="description" content="Simulation et suivi d'un portefeuille en cinq catégories, calculés sur l'appareil.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.kraken.com wss://ws.kraken.com https://api.coingecko.com https://data-api.ecb.europa.eu https://www.alphavantage.co; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#f2f5fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000521" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Et si">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icones/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icones/icone-180.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<a class="saut" href="#contenu">Aller au contenu</a>
+<div id="app"><p class="demarrage">Chargement…</p></div>
+<div id="annonce" role="status" aria-live="polite"></div>
+<dialog id="dlg" aria-label="Détail"></dialog>
+<script type="module" src="js/ui/app.js"></script>
+<noscript>Cette application a besoin de JavaScript : tous les calculs se font sur l’appareil.</noscript>
+</body>
+</html>
