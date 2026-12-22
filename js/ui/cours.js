@@ -20,6 +20,24 @@ export function actualiser() {
 }
 export const reception = () => !!enCours;
 let dernier = 0, cle = ''; const signature = () => JSON.stringify(aSuivre(plans()));
+const titre = a => !!(TITRES.etf[a] || TITRES.action[a]), reseauOk = () => !S.reglages.horsLigne && navigator.onLine !== false && S.espace !== 'demo';
+/** Cours du moment d'un titre suivi, converti en euros, s'il a déjà été reçu aujourd'hui. */
+export async function spotTitre(a) { spots ||= (await db.get('meta', 'spots'))?.v || {}; const s = titre(a) && spots[a], x = spots['USD/EUR']; return s && x && s.t.slice(0, 10) === today() ? { eur: s.v / x.v, collecte: s.t, source: 'Kraken xStocks' } : null; }
+/** Reçoit les cours du moment des placements réels détenus. Seuls des symboles partent, jamais une quantité ni un montant. */
+export async function recevoir(L) {
+  if (!reseauOk()) return; const c = L.filter(a => ['BTC', 'ETH', 'SOL'].includes(a)), t = L.filter(titre), d = new Date().toISOString(); spots ||= (await db.get('meta', 'spots'))?.v || {};
+  await Promise.all([c.length && sync.cours(c).then(chargerLive), t.length && titresTicker(t).then(r => { for (const s of t) if (r[s]) spots[s] = { v: r[s], t: d }; }), t.length && euroDollar().then(v => { spots['USD/EUR'] = { v, t: d }; })].filter(Boolean).map(x => x.catch(console.error))); if (t.length) await memo('spots', spots);
+}
+/** Cours en euros d'un placement à une date : maintenant, ou la clôture de ce jour (3 jours avant au plus). null si aucun cours réel n'existe. */
+export async function coursDe(a, date) {
+  if (date === today() && S.espace !== 'demo') { await recevoir([a]); const l = S.live[a]?.EUR; if (l?.collecte.slice(0, 10) === date) return { eur: l.valeur, date, source: l.source }; const s = await spotTitre(a); if (s) return { eur: s.eur, date, source: s.source }; }
+  const j = toDay(date), avant = async (id, marge) => { const x = (await serie(id)).p.filter(p => p[0] <= j).at(-1); return x && j - x[0] <= marge ? x : null; }, garder = async (id, unite, source, L) => { await depot.ajouterObs(L.map(([d, valeur]) => ({ serie: id, date: d, valeur, unite, source }))); viderCache(); };
+  const enUsd = async () => { const x = await avant(a + '/USD', 3); if (!x) return null; let f = await avant('USD/EUR', 7); if (!f && reseauOk()) { await sync.change(); viderCache(); f = await avant('USD/EUR', 7); } return f ? { eur: x[1] / f[1], date: fromDay(x[0]) } : null; };
+  const lu = async () => { const x = titre(a) ? null : await avant(a + '/EUR', 3); return x ? { eur: x[1], date: fromDay(x[0]) } : enUsd(); };
+  let r = await lu(); if (r || !reseauOk()) return r;
+  if (titre(a)) await garder(a + '/USD', 'USD pour 1 ' + a, 'Kraken xStocks', await titreJours(a)); else await garder(a + '/EUR', 'EUR pour 1 ' + a, 'Kraken', (await krakenOHLC(a, 'EUR', 1440)).map(([x, v]) => [new Date(x).toISOString().slice(0, 10), v]));
+  return lu();
+}
 /** Vrai si les cours ont vieilli ou si un nouveau placement est à suivre. */
 export const perime = () => signature() !== cle || Date.now() - dernier > Math.max(30, S.reglages.intervalle) * 1000;
 async function maj() {
