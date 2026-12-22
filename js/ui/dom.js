@@ -7,7 +7,7 @@ const nfs = v => v === null || v === undefined || Number.isNaN(v) ? '' : String(
 /** Champ lié à un chemin d'état. u : unité ; pct : affiché en %. */
 export function champ(chemin, lib, v, { u = '', pct = false, aide = '', type = 'nb', id = 'c-' + chemin.replace(/\W/g, '-') } = {}) {
   if (type === 'date' || type === 'texte') return `<label class="champ" for="${id}">${h(lib)}<input id="${id}" type="${type === 'date' ? 'date' : 'text'}" data-set="${h(chemin)}" data-t="${type}" value="${h(v ?? '')}"></label>`;
-  return `<label class="champ" for="${id}">${h(lib)}<span class="bte"><input id="${id}" inputmode="decimal" autocomplete="off" data-set="${h(chemin)}" data-t="${pct ? 'pct' : 'nb'}" value="${nfs(pct && v != null ? v * 100 : v)}">${pct || u ? `<span>${pct ? '%' : h(u)}</span>` : ''}</span>${aide ? `<small>${h(aide)}</small>` : ''}</label>`;
+  return `<label class="champ" for="${id}">${h(lib)}<span class="bte"><input id="${id}" inputmode="${pct ? 'text' : 'decimal'}" autocomplete="off" data-set="${h(chemin)}" data-t="${pct ? 'pct' : 'nb'}" value="${nfs(pct && v != null ? v * 100 : v)}">${pct || u ? `<span>${pct ? '%' : h(u)}</span>` : ''}</span>${aide ? `<small>${h(aide)}</small>` : ''}</label>`;
 }
 export const choix = (chemin, lib, v, opts, t = 'texte') => `<label class="champ" for="s-${chemin.replace(/\W/g, '-')}">${h(lib)}<select id="s-${chemin.replace(/\W/g, '-')}" data-set="${h(chemin)}" data-t="${t}">${opts.map(([k, l]) => `<option value="${h(k)}"${String(k) === String(v) ? ' selected' : ''}>${h(l)}</option>`).join('')}</select></label>`;
 export const coche = (chemin, lib, v) => `<label class="coche"><input type="checkbox" data-set="${h(chemin)}" data-t="bool"${v ? ' checked' : ''}>${h(lib)}</label>`;

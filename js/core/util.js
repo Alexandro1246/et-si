@@ -18,7 +18,12 @@ export const addMonths = (n, k) => {
 export const today = () => new Date().toISOString().slice(0, 10);
 export const isWeekend = n => { const w = new Date(n * JOUR).getUTCDay(); return w === 0 || w === 6; };
 /** Taux annuel effectif -> facteur sur j jours, composé ACT/365. */
-export const growth = (r, j) => r <= -1 ? (j > 0 ? 0 : 1) : Math.pow(1 + r, j / 365);
+export const growth = (r, j) => typeof r === 'object' && r ? parAnnee(r, j) : r <= -1 ? (j > 0 ? 0 : 1) : Math.pow(1 + r, j / 365);
+/** Taux qui change chaque année : a[k] pour l'année k (null : taux du plan r), puis r au-delà. Utilisable partout où growth attend un taux. */
+export function tauxAnnuels(a, r) { const t = a.map(v => v ?? r), c = [1]; for (const v of t) c.push(c.at(-1) * growth(v, 365)); return { t, c, r }; }
+function parAnnee({ t, c, r }, j) { const k = Math.min(Math.floor(j / 365), t.length); return c[k] * growth(k < t.length ? t[k] : r, j - 365 * k); }
+/** Croissance entre deux jours de la simulation. */
+export const growthEntre = (r, d, i) => typeof r === 'object' && r ? growth(r, i) / growth(r, d) : growth(r, i - d);
 
 // ---------- Décimaux exacts, 12 décimales ----------
 const SC = 12, ONE = 10n ** 12n;
@@ -68,7 +73,7 @@ export const fmt = {
   heure: iso => iso ? new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(iso)) : '—'
 };
 /** Saisie française non ambiguë : « 1 234,56 », « 1234.56 ». « 1.234,56 » et « 1,234.56 » sont refusés. */
-export function parseFr(s) {
+export function parseFr(s) { if (typeof s === 'string') s = s.replace(/^\s*[−–]/, '-');
   if (typeof s === 'number') return s;
   s = String(s ?? '').trim().replace(/[\u00a0\u202f ]/g, '');
   if (s === '') return null;

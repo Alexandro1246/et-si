@@ -1,5 +1,5 @@
 // Simulateur patrimonial : cinq catégories, une seule trésorerie, pas quotidien.
-import { toDay, addMonths, growth, isWeekend, fromDay } from './util.js';
+import { toDay, addMonths, growth, growthEntre, tauxAnnuels, isWeekend, fromDay } from './util.js';
 import { tri, baisseMax, multiplesFonds } from './finance.js';
 import { creerMineur, MINEUR_DEFAUT } from './mining.js';
 
@@ -89,11 +89,19 @@ function compiler(l, p, n, j0, mk, opt) {
 /** Lignes en mode « performance supposée » pour fonds et minage : valeur globale, position bloquée. */
 const estLiquide = l => l.cat === 'crypto' || l.cat === 'etf' || l.cat === 'action';
 
+/** Remplace les taux du plan par ceux du scénario, année par année. Un historique ou une trajectoire saisie reste tel quel. */
+function avecParcours(p) {
+  const P = p.parcours; if (!P) return p; const t = (k, r) => P[k] ? tauxAnnuels(P[k], r) : r, marche = { ...p.marche };
+  for (const a of ['BTC', 'ETH', 'SOL']) if (marche[a]) marche[a] = { ...marche[a], r: t(a, marche[a].r || 0) };
+  return { ...p, marche, lignes: p.lignes.map(l => l.cat === 'minage' ? (l.mode === 'taux' || !l.mineur ? l : { ...l, mineur: { ...l.mineur, diffAn: t('minage', l.mineur.diffAn) } })
+    : l.mode === 'taux' ? { ...l, taux: t(l.cat === 'crypto' ? (P[l.actif] ? l.actif : 'BTC') : l.cat, l.taux) } : l.cat === 'pe' && l.vlAuto != null ? { ...l, vlAuto: t('pe', l.vlAuto) } : l) };
+}
+
 /**
  * Simule un portefeuille. opt.leger : agrégats seuls (Monte-Carlo) ; opt.cours[idLigne], opt.marche : trajectoires imposées.
  */
 export function simuler(p, opt = {}) {
-  const erreurs = controler(p); if (erreurs.length) return { ok: false, erreurs };
+  const erreurs = controler(p); if (erreurs.length) return { ok: false, erreurs }; p = avecParcours(p);
   const j0 = toDay(p.debut), n = (p.fin ? toDay(p.fin) : addMonths(j0, Math.round(p.annees * 12))) - j0;
   const M = p.marche, fx = opt.marche?.fx || Float64Array.from({ length: n + 1 }, (_, i) => M.usdEur * growth(M.fxAn || 0, i)), mk = {};
   if (M.fxSerie?.length && !opt.marche?.fx) fx.set(palier(M.fxSerie, n, j0, M.usdEur).px);
@@ -138,7 +146,7 @@ export function simuler(p, opt = {}) {
   };
   const netVente = (s, i, q = s.q) => { const l = s.l, f = s.usd ? fx[i] : 1; const b = q * s.px[i] * (1 - (l.spread || 0) / 2) / f; return b <= 0 ? 0 : Math.max(0, b * (1 - (l.sortiePct || 0)) - (l.sortieFixe || 0)); };
   const val = (s, i) => {
-    if (s.taux) { let v = 0; for (const [d, m] of s.lots) v += m * growth(s.l.taux, i - d); return v; }
+    if (s.taux) { let v = 0; for (const [d, m] of s.lots) v += m * growthEntre(s.l.taux, d, i); return v; }
     if (s.pe) return s.sorti ? 0 : (s.vl === null ? 0 : s.vl) + s.apres;
     if (s.mine) return s.mine.btc() * mk.BTC[i] + s.mine.valeurRevente() + s.mine.valeurJetonsUsd(i) / fx[i];
     return s.q * s.px[i] / (s.usd ? fx[i] : 1);
@@ -184,7 +192,7 @@ export function simuler(p, opt = {}) {
           const fr = e.m * (s.l.fraisPct || 0), du = e.m + fr; if (s.l.reserve && !e.imprevu) reserve = Math.max(0, reserve - e.m); const paye = besoin(i, du, 'appel de fonds ' + s.l.nom), part = du > 0 ? paye / du : 0;
           s.appele += e.m * part; if (!e.imprevu) s.appeleEng += e.m * part; s.frais += fr * part; s.achats += paye; s.apres += e.m * part; s.lots.push([i, e.m * part]); s.flux.push({ t: i, v: -paye }); log(i, s.l.nom, e.imprevu ? 'appel imprévu' : 'appel', -paye);
         } else if (e.t === 'dist') { cash += e.m; s.distribue += e.m; s.ventes += e.m; s.apres -= e.m; s.lots.push([i, -e.m]); s.flux.push({ t: i, v: e.m }); log(i, s.l.nom, 'distribution', e.m); }
-        else { const v = e.t === 'vl' ? e.m : Math.max(0, s.lots.reduce((a, [d, m]) => a + m * growth(s.l.vlAuto, i - d), 0)); s.vl = v; s.apres = 0; s.vlDate = i; log(i, s.l.nom, e.t === 'vl' ? 'valeur liquidative' : 'valeur liquidative hypothétique', 0, v.toFixed(2) + ' €'); }
+        else { const v = e.t === 'vl' ? e.m : Math.max(0, s.lots.reduce((a, [d, m]) => a + m * growthEntre(s.l.vlAuto, d, i), 0)); s.vl = v; s.apres = 0; s.vlDate = i; log(i, s.l.nom, e.t === 'vl' ? 'valeur liquidative' : 'valeur liquidative hypothétique', 0, v.toFixed(2) + ' €'); }
       }
       if (i === s.sortie) { const v = Math.max(0, (s.vl === null ? 0 : s.vl) + s.apres), net = v * (1 - (s.l.decote || 0)); cash += net; s.distribue += net; s.ventes += net; s.flux.push({ t: i, v: net }); s.sorti = true; if (s.l.reserve) reserve = Math.max(0, reserve - Math.max(0, s.engagement - s.appeleEng)); log(i, s.l.nom, 'sortie du fonds', net, s.l.decote ? 'décote ' + (s.l.decote * 100) + ' %' : ''); }
     }
@@ -230,7 +238,7 @@ export function simuler(p, opt = {}) {
   const categories = Object.fromEntries(ORDRE.map(c => { const L = lignes.filter(l => l.cat === c); return [c, { valeur: L.reduce((a, l) => a + l.valeur, 0), gain: L.reduce((a, l) => a + l.gain, 0), poids: final > 0 ? L.reduce((a, l) => a + l.valeur, 0) / final : null, cible: p.lignes.filter(l => l.cat === c).reduce((a, l) => a + affecte(l), 0) / p.capital, presente: L.length > 0 }]; }));
   const dates = Array.from({ length: N }, (_, i) => fromDay(j0 + i)), annuel = [];
   for (let a = 0; ; a++) { const i = Math.min(n, addMonths(j0, a * 12) - j0); annuel.push({ date: dates[i], capitalVerse: R.verse[i], patrimoine: tot[i], mobilisable: R.mobil[i], indisponible: tot[i] - R.mobil[i], tresorerie: R.cash[i], reserve: R.reserve[i], engagements: R.engage[i], revenus: R.revenus[i], frais: R.frais[i], ...Object.fromEntries(ORDRE.map(c => [c, S.reduce((x, s, k) => x + (s.l.cat === c ? R.lignes[k][i] : 0), 0)])) }); if (i >= n) break; }
-  return { ok: true, j0, n, dates, final, gain, verse, retires, perf: verse > 0 ? gain / verse : null, twr: indice - 1, twrAn: an > 0 && indice > 0 ? Math.pow(indice, 1 / an) - 1 : null, tri: T, dd,
+  return { ok: true, j0, n, dates, btcFinal: mk.BTC?.[n], final, gain, verse, retires, perf: verse > 0 ? gain / verse : null, twr: indice - 1, twrAn: an > 0 && indice > 0 ? Math.pow(indice, 1 / an) - 1 : null, tri: T, dd,
     cagr: !fluxTri.slice(1, -1).length && final > 0 ? Math.pow(final / p.capital, 1 / an) - 1 : null, reel: p.inflation == null ? null : final / growth(p.inflation, n),
     mobilisable: R.mobil[n], cash: R.cash[n], reserve: R.reserve[n], engagements: R.engage[n], revenus: R.revenus[n], frais: R.frais[n], deficit, premierDeficit, lignes, categories, annuel, alertes, journal,
     series: { patrimoine: tot, verse: R.verse, mobilisable: R.mobil, cash: R.cash, lignes: S.map((s, k) => ({ id: s.l.id, nom: s.l.nom, cat: s.l.cat, v: R.lignes[k] })) } };
@@ -243,4 +251,12 @@ export function references(p) {
 export function exempleEquilibre(p, idf) {
   const L = [LIGNE.crypto('BTC'), LIGNE.crypto('ETH'), LIGNE.crypto('SOL'), LIGNE.etf(), LIGNE.pe(), LIGNE.minage(), LIGNE.action()];
   const m = [500, 300, 200, 1000, 1000, 1000, 1000]; return { ...structuredClone(p), capital: 5000, lignes: L.map((l, i) => ({ ...l, id: idf(), montant: m[i], ...(l.cat === 'pe' ? {} : {}) })) };
+}
+
+/** Un jour de la simulation : pour chaque placement, payé, déjà reçu, valeur et gain. La somme des gains égale le gain total. */
+export function detailJour(r, i) {
+  const date = r.dates[i], f = {}; for (const e of r.journal) if (e.date <= date && e.type !== 'déficit') { const x = f[e.ligne] ||= { paye: 0, recu: 0 }; if (e.montant < 0) x.paye -= e.montant; else x.recu += e.montant; }
+  const m = new Map(); r.series.lignes.forEach((l, k) => { const o = m.get(l.nom) || { nom: l.nom, cat: r.lignes[k].cat, valeur: 0 }; o.valeur += l.v[i]; m.set(l.nom, o); }); // deux lignes du même nom sont réunies
+  const lignes = [...m.values()].map(l => { const { paye = 0, recu = 0 } = f[l.nom] || {}; return { ...l, paye, recu, gain: l.valeur + recu - paye }; }), s = r.series;
+  return { date, lignes, cash: s.cash[i], patrimoine: s.patrimoine[i], verse: s.verse[i], gain: s.patrimoine[i] - s.verse[i], mobilisable: s.mobilisable[i], operations: r.journal.filter(e => e.date === date) };
 }
