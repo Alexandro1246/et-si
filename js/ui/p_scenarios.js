@@ -2,10 +2,11 @@
 import { h, ouvrir, annoncer, lireChamp, $ } from './dom.js';
 import { S, garderReglages } from './etat.js';
 import { simuler } from '../core/portfolio.js';
-import { ACTIFS_SCEN, BAS, HAUT, nettoyer, tauxPlan, anneesReelles } from '../core/scenarios.js'; import { enDirect, neutre, projeter } from '../core/direct.js'; import { donnees } from './cours.js';
+import { ACTIFS_SCEN, BAS, HAUT, nettoyer, tauxPlan, anneesReelles, estGuide } from '../core/scenarios.js'; import { enDirect, neutre, projeter } from '../core/direct.js'; import { donnees } from './cours.js';
 import { clone, uid, toDay, addMonths, fromDay, fmt } from '../core/util.js';
 import { rendre as maj } from './app.js';
 import { apercu } from './p_simulateur.js';
+import { guider, actions as actGuide } from './p_guide.js';
 export const mes = () => S.reglages.mesScenarios || [];
 export const actif = () => mes().find(s => s.id === S.reglages.scenActif) || null;
 export const direct = () => S.reglages.vueActifs !== 'futur';
@@ -50,16 +51,27 @@ function suivre(sauf) {
   const [, min, max] = ACTIFS_SCEN[ed.k]; for (let i = 0; i < ed.nb; i++) { const v = valeur(ed.k, i) ?? ed.b[ed.k], c = $('#a-' + i), n = $('#n-' + i), x = borne(ed.k, v); if (c !== sauf) c.value = x; c.style.setProperty('--p', (x - min) / (max - min) * 100 + '%'); c.setAttribute('aria-valuetext', pc(v) + ' %'); if (n !== sauf) { n.value = pc(v); n.removeAttribute('aria-invalid'); } c.parentElement.classList.toggle('libre', valeur(ed.k, i) === null); }
   const d = $('#scen-dep'); if (d) d.value = ''; ed.dep = null;
 }
-async function enregistrer() { const L = mes(), i = L.findIndex(s => s.id === ed.s.id), s = { ...clone(ed.s), annees: nettoyer(ed.s.annees) }; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
+const enregistrer = () => garderScenario(ed.s);
+async function garderScenario(x) { const L = mes(), i = L.findIndex(s => s.id === x.id), s = { ...clone(x), annees: nettoyer(x.annees) }; if (!estGuide(s)) delete s.guide; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
+/** Vrai si le plan n'a rien qu'un scénario puisse faire varier ; l'explication est alors affichée. */
+function bloque(p, utiles) {
+  const vide = !p.lignes.some(l => l.montant > 0); if (!vide && utiles.length) return false; ouvrir(vide ? 'Capital à répartir' : 'Rien à faire varier', `<p>${vide ? `Vos ${fmt.eur(p.capital, 0)} sont bien enregistrés, mais ils ne sont placés nulle part. Un scénario fait varier des placements : choisissez d’abord où va cet argent.` : 'Un scénario fait varier des cours. Ce plan n’a pour l’instant aucun placement qui en suit un : choisissez le titre de votre action, ou placez un montant ailleurs.'}</p><button class="p" data-act="versRepartition">Répartir mon capital</button>`, 'avis'); return true;
+}
 function editer(s) {
   const p = plan(), utiles = Object.keys(ACTIFS_SCEN).filter(k => base(k) !== null);
-  const vide = !p.lignes.some(l => l.montant > 0); if (vide || !utiles.length) return ouvrir(vide ? 'Capital à répartir' : 'Rien à faire varier', `<p>${vide ? `Vos ${fmt.eur(p.capital, 0)} sont bien enregistrés, mais ils ne sont placés nulle part. Un scénario fait varier des placements : choisissez d’abord où va cet argent.` : 'Un scénario fait varier des cours. Ce plan n’a pour l’instant aucun placement qui en suit un : choisissez le titre de votre action, ou placez un montant ailleurs.'}</p><button class="p" data-act="versRepartition">Répartir mon capital</button>`, 'avis');
+  if (bloque(p, utiles)) return;
   const ici = utiles.filter(k => tauxPlan(neutre(p, donnees), k) !== null); ed = { s: clone(s), nb: nbAns(p), ks: [...ici, ...utiles.filter(k => !ici.includes(k))], k: ici[0] || utiles[0], b: Object.fromEntries(utiles.map(k => [k, base(k)])), r0: calculer(p, null), dep: null, sans: [] };
   ouvrir('Mon scénario', '<div class="apercu" id="apercu-scen" aria-live="off"></div><div id="edit-scen"></div>', 'scenario'); dessiner();
 }
+/** Parcours guidé : seuls les placements de ce plan, et la durée entière du plan au plus. */
+function guide(s) {
+  const p = plan(), n = neutre(p, donnees), ks = Object.keys(ACTIFS_SCEN).filter(k => k !== 'minage' && tauxPlan(n, k) !== null); if (bloque(p, ks)) return;
+  const montants = {}; for (const l of n.lignes) if (l.montant > 0 && l.cat !== 'minage') { const k = l.cat === 'crypto' ? l.actif : l.cat; montants[k] = (montants[k] || 0) + l.montant; }
+  const jours = n.fin ? toDay(n.fin) - toDay(n.debut) : n.annees * 365.25; guider(s, { ks: [...new Set([...ks, ...Object.keys(s?.guide || {})])], montants, nb: Math.max(1, Math.floor(jours / 365 + 0.01)), r0: calculer(p, null), calculer: x => calculer(p, x), garder: garderScenario, detail: editer });
+}
 document.addEventListener('input', e => { const i = e.target.dataset?.an; if (i === undefined || !ed) return; const v = +(+e.target.value).toFixed(4); poser(ed.k, i === 'tout' ? i : +i, v); if (i === 'tout') { const [, min, max] = ACTIFS_SCEN[ed.k]; e.target.style.setProperty('--p', (v - min) / (max - min) * 100 + '%'); $('#n-tout').value = pc(v); } suivre(e.target); cancelAnimationFrame(image); image = requestAnimationFrame(voir); });
 document.addEventListener('change', async e => {
-  const x = e.target; if (!ed || !x.closest?.('#dlg.scenario')) return; try {
+  const x = e.target; if (!ed || !x.closest?.('#edit-scen')) return; try {
     if (x.dataset.an !== undefined) return await enregistrer();
     if (x.dataset.ann !== undefined) { let v; try { v = lireChamp(x); } catch { v = NaN; } if (v !== null && !(v >= BAS && v <= HAUT)) { x.setAttribute('aria-invalid', 'true'); annoncer('Écrivez un pourcentage entre −95 et 10 000.'); return; } if (x.dataset.ann === 'tout' && v === null) return; poser(ed.k, x.dataset.ann === 'tout' ? 'tout' : +x.dataset.ann, v); suivre(); voir(); return await enregistrer(); }
     if (x.id === 'scen-nom') { ed.s.nom = x.value.trim() || ed.s.nom; x.value = ed.s.nom; return await enregistrer(); }
@@ -78,8 +90,7 @@ export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scén
 export const actions = {
   scenRetirer: async () => { const s = actif(); if (!s || !confirm('Supprimer le scénario « ' + s.nom + ' » ? Vos plans ne changent pas.')) return; S.reglages.mesScenarios = mes().filter(x => x.id !== s.id); S.reglages.scenActif = null; await garder(); await maj(); annoncer('Scénario supprimé.'); },
   scenario: async b => { S.reglages.scenActif = b.dataset.k || null; await garder(); await maj(); },
-  scenNouveau: async () => { let n = mes().length + 1; while (mes().some(s => s.nom === 'Scénario ' + n)) n++; editer({ id: uid('s'), nom: 'Scénario ' + n, annees: {} }); },
-  scenModifier: () => editer(actif()),
+  ...actGuide, scenNouveau: () => guide(null), scenModifier: () => estGuide(actif()) ? guide(actif()) : editer(actif()),
   scenActifChoix: b => { ed.k = b.dataset.k; $('#edit-scen').innerHTML = corps(); $(`#edit-scen [data-k="${ed.k}"]`).focus({ preventScroll: true }); },
   scenVider: async () => { delete ed.s.annees[ed.k]; suivre(); voir(); await enregistrer(); },
   scenCopier: async () => { ed.s = { ...clone(ed.s), id: uid('s'), nom: (ed.s.nom.slice(0, 22) + ' (copie)') }; await enregistrer(); dessiner(); annoncer('Scénario dupliqué. Vous réglez maintenant la copie.'); },

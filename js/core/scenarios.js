@@ -23,3 +23,9 @@ export function anneesReelles(hist, debut, nb) {
   for (const [k, f] of Object.entries(src)) o[k] = Array.from({ length: nb }, (_, i) => { const a = f(debut + i - 1 + '-12-31'), b = f(debut + i + '-12-31'); return a > 0 && b > 0 ? +(b / a - 1).toFixed(4) : null; });
   return o;
 }
+/** Variation totale répartie également sur ans années : le même taux chaque année, puis plus rien. */
+export const etaler = (total, ans) => Array(ans).fill(taux((1 + total) ** (1 / ans) - 1));
+/** Années produites par les réponses du parcours guidé : { BTC: { total: 0.5, ans: 2 } }. */
+export const anneesGuide = g => Object.fromEntries(Object.entries(g || {}).map(([k, x]) => [k, etaler(x.total, x.ans)]));
+/** Vrai si le scénario vient du parcours guidé et n'a pas été retouché année par année depuis. */
+export const estGuide = s => !!s?.guide && Object.keys(s.guide).length > 0 && JSON.stringify(nettoyer(anneesGuide(s.guide))) === JSON.stringify(nettoyer(s.annees));
