@@ -25,7 +25,13 @@ export function anneesReelles(hist, debut, nb) {
 }
 /** Variation totale répartie également sur ans années : le même taux chaque année, puis plus rien. */
 export const etaler = (total, ans) => Array(ans).fill(taux((1 + total) ** (1 / ans) - 1));
-/** Années produites par les réponses du parcours guidé : { BTC: { total: 0.5, ans: 2 } }. */
-export const anneesGuide = g => Object.fromEntries(Object.entries(g || {}).map(([k, x]) => [k, etaler(x.total, x.ans)]));
+/** Années produites par les réponses du parcours guidé : { BTC: { total: 0.5, ans: 2 } }. La clé tout vaut pour chaque placement, y compris ceux d'un autre plan. */
+export const anneesGuide = g => g?.tout ? Object.fromEntries(Object.keys(ACTIFS_SCEN).filter(k => k !== 'minage').map(k => [k, etaler(g.tout.total, g.tout.ans)])) : Object.fromEntries(Object.entries(g || {}).map(([k, x]) => [k, etaler(x.total, x.ans)]));
+/** Années réelles rejouées à partir d'aujourd'hui : passe = { debut: 2022, nb: 2 }. */
+export const anneesPasse = (hist, passe) => nettoyer(anneesReelles(hist, passe.debut, passe.nb));
+/** Vrai si le scénario rejoue des années réelles et n'a pas été retouché depuis. */
+export const estPasse = (s, hist) => !!s?.passe && Object.keys(nettoyer(s.annees)).length > 0 && JSON.stringify(anneesPasse(hist, s.passe)) === JSON.stringify(nettoyer(s.annees));
+/** Pire et meilleure année civile observées pour un placement : { pire: [année, variation], mieux: [...] }, ou null sans historique. */
+export function reperes(hist, k, debut = 2016, nb = 10) { const L = (anneesReelles(hist, debut, nb)[k] || []).map((v, i) => [debut + i, v]).filter(x => x[1] !== null).sort((a, b) => a[1] - b[1]); return L.length ? { pire: L[0], mieux: L.at(-1), debut: Math.min(...L.map(x => x[0])), fin: Math.max(...L.map(x => x[0])) } : null; }
 /** Vrai si le scénario vient du parcours guidé et n'a pas été retouché année par année depuis. */
 export const estGuide = s => !!s?.guide && Object.keys(s.guide).length > 0 && JSON.stringify(nettoyer(anneesGuide(s.guide))) === JSON.stringify(nettoyer(s.annees));

@@ -2,7 +2,7 @@
 import { h, ouvrir, annoncer, lireChamp, $ } from './dom.js';
 import { S, garderReglages } from './etat.js';
 import { simuler } from '../core/portfolio.js';
-import { ACTIFS_SCEN, BAS, HAUT, nettoyer, tauxPlan, anneesReelles, estGuide } from '../core/scenarios.js'; import { enDirect, neutre, projeter } from '../core/direct.js'; import { donnees } from './cours.js';
+import { ACTIFS_SCEN, BAS, HAUT, nettoyer, tauxPlan, anneesReelles, estGuide, estPasse, anneesPasse, reperes } from '../core/scenarios.js'; import { enDirect, neutre, projeter } from '../core/direct.js'; import { donnees } from './cours.js';
 import { clone, uid, toDay, addMonths, fromDay, fmt } from '../core/util.js';
 import { rendre as maj } from './app.js';
 import { apercu } from './p_simulateur.js';
@@ -52,7 +52,7 @@ function suivre(sauf) {
   const d = $('#scen-dep'); if (d) d.value = ''; ed.dep = null;
 }
 const enregistrer = () => garderScenario(ed.s);
-async function garderScenario(x) { const L = mes(), i = L.findIndex(s => s.id === x.id), s = { ...clone(x), annees: nettoyer(x.annees) }; if (!estGuide(s)) delete s.guide; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
+async function garderScenario(x) { const L = mes(), i = L.findIndex(s => s.id === x.id), s = { ...clone(x), annees: nettoyer(x.annees) }; if (!estGuide(s)) delete s.guide; if (!estPasse(s, S.hist)) delete s.passe; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
 /** Vrai si le plan n'a rien qu'un scénario puisse faire varier ; l'explication est alors affichée. */
 function bloque(p, utiles) {
   const vide = !p.lignes.some(l => l.montant > 0); if (!vide && utiles.length) return false; ouvrir(vide ? 'Capital à répartir' : 'Rien à faire varier', `<p>${vide ? `Vos ${fmt.eur(p.capital, 0)} sont bien enregistrés, mais ils ne sont placés nulle part. Un scénario fait varier des placements : choisissez d’abord où va cet argent.` : 'Un scénario fait varier des cours. Ce plan n’a pour l’instant aucun placement qui en suit un : choisissez le titre de votre action, ou placez un montant ailleurs.'}</p><button class="p" data-act="versRepartition">Répartir mon capital</button>`, 'avis'); return true;
@@ -67,7 +67,8 @@ function editer(s) {
 function guide(s) {
   const p = plan(), n = neutre(p, donnees), ks = Object.keys(ACTIFS_SCEN).filter(k => k !== 'minage' && tauxPlan(n, k) !== null); if (bloque(p, ks)) return;
   const montants = {}; for (const l of n.lignes) if (l.montant > 0 && l.cat !== 'minage') { const k = l.cat === 'crypto' ? l.actif : l.cat; montants[k] = (montants[k] || 0) + l.montant; }
-  const jours = n.fin ? toDay(n.fin) - toDay(n.debut) : n.annees * 365.25; guider(s, { ks: [...new Set([...ks, ...Object.keys(s?.guide || {})])], montants, nb: Math.max(1, Math.floor(jours / 365 + 0.01)), r0: calculer(p, null), calculer: x => calculer(p, x), garder: garderScenario, detail: editer });
+  const varient = Object.keys(ACTIFS_SCEN).filter(k => tauxPlan(n, k) !== null), jours = n.fin ? toDay(n.fin) - toDay(n.debut) : n.annees * 365.25; guider(s, { ks: [...new Set([...ks, ...Object.keys(s?.guide || {}).filter(k => k !== 'tout')])], montants, nb: Math.max(1, Math.floor(jours / 365 + 0.01)), r0: calculer(p, null), calculer: x => calculer(p, x), garder: garderScenario, detail: editer,
+    varient, passe: x => anneesPasse(S.hist, x), repere: k => reperes(S.hist, k), versement: () => { document.querySelector('[data-act=groupe][data-g=total]').click(); const e = document.getElementById('k-mensuel'); e.scrollIntoView({ block: 'center' }); e.focus({ preventScroll: true }); } });
 }
 document.addEventListener('input', e => { const i = e.target.dataset?.an; if (i === undefined || !ed) return; const v = +(+e.target.value).toFixed(4); poser(ed.k, i === 'tout' ? i : +i, v); if (i === 'tout') { const [, min, max] = ACTIFS_SCEN[ed.k]; e.target.style.setProperty('--p', (v - min) / (max - min) * 100 + '%'); $('#n-tout').value = pc(v); } suivre(e.target); cancelAnimationFrame(image); image = requestAnimationFrame(voir); });
 document.addEventListener('change', async e => {
@@ -86,11 +87,11 @@ export async function reprendre(parcours) {
   if (!parcours) S.reglages.scenActif = null; else { const annees = nettoyer(parcours), j = JSON.stringify(annees); let s = mes().find(x => JSON.stringify(nettoyer(x.annees)) === j); if (!s) { s = { id: uid('s'), nom: 'Scénario d’archive', annees }; S.reglages.mesScenarios = [...mes(), s]; } S.reglages.scenActif = s.id; } await garder();
 }
 export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scénario de marché">${[null, ...mes()].map(s => { const on = s === actif(), z = on ? r : calculer(p, s); return `<button data-act="scenario" data-k="${s ? h(s.id) : ''}" aria-pressed="${on}"><span>${s ? h(s.nom) : 'Cours inchangés'}</span><b>${z.ok ? fmt.eur(z.final, 0) : '—'}</b></button>`; }).join('')}</div><button class="modif" data-act="scenNouveau"${actif() ? ' aria-label="Nouveau scénario">Nouveau' : '>Nouveau scénario'}</button>
-  ${actif() ? ' <button class="modif" data-act="scenModifier" aria-label="Modifier ce scénario">Modifier</button> <button class="modif" data-act="scenRetirer" aria-label="Supprimer ce scénario">Supprimer</button>' : `<p class="petit sous">${'Ici, rien n’est prévu : les cours restent à leur valeur d’aujourd’hui. ' + (mes().length ? 'Choisissez un de vos scénarios pour les faire bouger.' : 'Touchez « Nouveau scénario » pour décider vous-même des bonnes et des mauvaises années.')}</p>`}`;
+  ${actif() ? ' <button class="modif" data-act="scenModifier" aria-label="Modifier ce scénario">Modifier</button> <button class="modif" data-act="scenRetirer" aria-label="Supprimer ce scénario">Supprimer</button>' : `<p class="petit sous">${'Ici, rien n’est prévu : les cours restent à leur valeur d’aujourd’hui. ' + (mes().length ? 'Choisissez un de vos scénarios pour les faire bouger.' : 'Touchez « Nouveau scénario » pour poser une question : et si une année passée se répétait, et si tout baissait…')}</p>`}`;
 export const actions = {
   scenRetirer: async () => { const s = actif(); if (!s || !confirm('Supprimer le scénario « ' + s.nom + ' » ? Vos plans ne changent pas.')) return; S.reglages.mesScenarios = mes().filter(x => x.id !== s.id); S.reglages.scenActif = null; await garder(); await maj(); annoncer('Scénario supprimé.'); },
   scenario: async b => { S.reglages.scenActif = b.dataset.k || null; await garder(); await maj(); },
-  ...actGuide, scenNouveau: () => guide(null), scenModifier: () => estGuide(actif()) ? guide(actif()) : editer(actif()),
+  ...actGuide, scenNouveau: () => guide(null), scenModifier: () => estGuide(actif()) || estPasse(actif(), S.hist) ? guide(actif()) : editer(actif()),
   scenActifChoix: b => { ed.k = b.dataset.k; $('#edit-scen').innerHTML = corps(); $(`#edit-scen [data-k="${ed.k}"]`).focus({ preventScroll: true }); },
   scenVider: async () => { delete ed.s.annees[ed.k]; suivre(); voir(); await enregistrer(); },
   scenCopier: async () => { ed.s = { ...clone(ed.s), id: uid('s'), nom: (ed.s.nom.slice(0, 22) + ' (copie)') }; await enregistrer(); dessiner(); annoncer('Scénario dupliqué. Vous réglez maintenant la copie.'); },
