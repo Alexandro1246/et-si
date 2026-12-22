@@ -35,11 +35,11 @@ const fin = i => new Date(addMonths(toDay(donnees.auj), 12 * (i + 1)) * 864e5).t
 function corps() {
   const k = ed.k, reelles = []; for (let y = 2016; y <= 2025; y++) reelles.push(`<option value="${y}"${ed.dep === y ? ' selected' : ''}>${ed.nb > 1 && y < 2025 ? `Les années ${y} à ${Math.min(2025, y + ed.nb - 1)}` : `L’année ${y}`}</option>`);
   return `<label class="champ" for="scen-nom">Nom<input id="scen-nom" type="text" maxlength="30" value="${h(ed.s.nom)}"></label>
-  <label class="champ" for="scen-dep">Partir de<select id="scen-dep"><option value="">Ce que j’ai réglé</option><option value="plan">Cours inchangés, 0 % partout</option><optgroup label="Années réelles">${reelles.join('')}</optgroup></select></label>
   <div class="choix2 actifs" role="group" aria-label="Placement à régler">${ed.ks.map(a => `<button data-act="scenActifChoix" data-k="${a}" aria-pressed="${a === k}">${ACTIFS_SCEN[a][0]}</button>`).join('')}</div>
   <p class="petit sous">${k === 'minage' ? 'Plus la difficulté monte, moins le mineur produit de BTC.' : 'Évolution sur l’année. Une année en gris reste à 0 % : rien n’est supposé à votre place.'}${ed.dep && ed.sans.includes(k) ? ' Pas d’historique embarqué pour ce placement : ses cours restent inchangés.' : ''}${ed.dep && k === 'action' && !ed.sans.includes(k) ? ' Repère utilisé : l’indice S&amp;P 500, pas vos titres.' : ''}</p>
   ${rangee(k, 'tout', 'Toutes les années', 'Met la même valeur partout')}${Array.from({ length: ed.nb }, (_, i) => rangee(k, i, 'Année ' + (i + 1), 'jusqu’en ' + fin(i))).join('')}
   <button class="lien" data-act="scenVider">Remettre ce placement à 0 %</button>
+  <details id="d-passe"${ed.dep ? ' open' : ''}><summary>Reprendre des années passées (facultatif)</summary><label class="champ" for="scen-dep">Remplir avec<select id="scen-dep"><option value="">Mes propres valeurs</option><option value="plan">0 % partout</option>${reelles.join('')}</select></label></details>
   <p class="petit sous">Entre deux années, la courbe est lissée : une chute puis une reprise dans la même année ne se voit pas. Une trajectoire saisie dans un plan ne change pas.</p>
   <div class="rang"><button class="p" data-act="fermer">Terminé</button><button data-act="scenCopier">Dupliquer</button><button data-act="scenSupprimer">Supprimer</button></div>`;
 }
@@ -63,7 +63,7 @@ document.addEventListener('change', async e => {
     if (x.dataset.ann !== undefined) { let v; try { v = lireChamp(x); } catch { v = NaN; } if (v !== null && !(v >= BAS && v <= HAUT)) { x.setAttribute('aria-invalid', 'true'); annoncer('Écrivez un pourcentage entre −95 et 10 000.'); return; } if (x.dataset.ann === 'tout' && v === null) return; poser(ed.k, x.dataset.ann === 'tout' ? 'tout' : +x.dataset.ann, v); suivre(); voir(); return await enregistrer(); }
     if (x.id === 'scen-nom') { ed.s.nom = x.value.trim() || ed.s.nom; x.value = ed.s.nom; return await enregistrer(); }
     if (x.id === 'scen-dep' && x.value) {
-      if (x.value === 'plan') { ed.s.annees = {}; ed.dep = null; } else { const y = +x.value; if (!S.hist) throw new Error('Historique embarqué indisponible.'); const a = anneesReelles(S.hist, y, ed.nb); ed.s.annees = nettoyer(Object.fromEntries(ed.ks.filter(k => a[k]).map(k => [k, a[k]]))); ed.dep = y; ed.sans = ed.ks.filter(k => !ed.s.annees[k]); if (/^Scénario \d+$|^Comme /.test(ed.s.nom)) ed.s.nom = 'Comme ' + y; }
+      if (x.value === 'plan') { ed.s.annees = {}; ed.dep = null; } else { const y = +x.value; if (!S.hist) throw new Error('Historique embarqué indisponible.'); const a = anneesReelles(S.hist, y, ed.nb); ed.s.annees = nettoyer(Object.fromEntries(ed.ks.filter(k => a[k]).map(k => [k, a[k]]))); ed.dep = y; ed.sans = ed.ks.filter(k => !ed.s.annees[k]); }
       dessiner(); return await enregistrer();
     }
   } catch (z) { console.error(z); annoncer(z.message); }
@@ -72,9 +72,10 @@ document.addEventListener('change', async e => {
 export async function reprendre(parcours) {
   if (!parcours) S.reglages.scenActif = null; else { const annees = nettoyer(parcours), j = JSON.stringify(annees); let s = mes().find(x => JSON.stringify(nettoyer(x.annees)) === j); if (!s) { s = { id: uid('s'), nom: 'Scénario d’archive', annees }; S.reglages.mesScenarios = [...mes(), s]; } S.reglages.scenActif = s.id; } await garder();
 }
-export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scénario de marché">${[null, ...mes()].map(s => { const on = s === actif(), z = on ? r : calculer(p, s); return `<button data-act="scenario" data-k="${s ? h(s.id) : ''}" aria-pressed="${on}"><span>${s ? h(s.nom) : 'Cours inchangés'}</span><b>${z.ok ? fmt.eur(z.final, 0) : '—'}</b></button>`; }).join('')}</div><button class="modif" data-act="scenNouveau">Nouveau scénario</button>
-  ${actif() ? ' <button class="modif" data-act="scenModifier">Modifier ce scénario</button>' : `<p class="petit sous">${'Ici, rien n’est prévu : les cours restent à leur valeur d’aujourd’hui. ' + (mes().length ? 'Choisissez un de vos scénarios pour les faire bouger.' : 'Touchez « Nouveau scénario » pour décider vous-même des bonnes et des mauvaises années.')}</p>`}`;
+export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scénario de marché">${[null, ...mes()].map(s => { const on = s === actif(), z = on ? r : calculer(p, s); return `<button data-act="scenario" data-k="${s ? h(s.id) : ''}" aria-pressed="${on}"><span>${s ? h(s.nom) : 'Cours inchangés'}</span><b>${z.ok ? fmt.eur(z.final, 0) : '—'}</b></button>`; }).join('')}</div><button class="modif" data-act="scenNouveau"${actif() ? ' aria-label="Nouveau scénario">Nouveau' : '>Nouveau scénario'}</button>
+  ${actif() ? ' <button class="modif" data-act="scenModifier" aria-label="Modifier ce scénario">Modifier</button> <button class="modif" data-act="scenRetirer" aria-label="Supprimer ce scénario">Supprimer</button>' : `<p class="petit sous">${'Ici, rien n’est prévu : les cours restent à leur valeur d’aujourd’hui. ' + (mes().length ? 'Choisissez un de vos scénarios pour les faire bouger.' : 'Touchez « Nouveau scénario » pour décider vous-même des bonnes et des mauvaises années.')}</p>`}`;
 export const actions = {
+  scenRetirer: async () => { const s = actif(); if (!s || !confirm('Supprimer le scénario « ' + s.nom + ' » ? Vos plans ne changent pas.')) return; S.reglages.mesScenarios = mes().filter(x => x.id !== s.id); S.reglages.scenActif = null; await garder(); await maj(); annoncer('Scénario supprimé.'); },
   scenario: async b => { S.reglages.scenActif = b.dataset.k || null; await garder(); await maj(); },
   scenNouveau: async () => { let n = mes().length + 1; while (mes().some(s => s.nom === 'Scénario ' + n)) n++; editer({ id: uid('s'), nom: 'Scénario ' + n, annees: {} }); },
   scenModifier: () => editer(actif()),
