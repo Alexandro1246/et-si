@@ -20,6 +20,16 @@ async function aller([, , k, but]) {
 }
 document.addEventListener('input', e => { if (e.target.id === 'q') $('#res').innerHTML = resultats(e.target.value); });
 let jeton = 0;
+/** La première rubrique d'un écran reste ouverte, les suivantes deviennent des lignes à déplier. */
+function replier() {
+  for (const s of [...document.querySelectorAll('main > section.bloc')].slice(1)) {
+    const t = s.firstElementChild?.matches('details') ? null : s.querySelector('h2,h3'); if (!t || s.querySelector('[role=alert]')) continue;
+    const d = document.createElement('details'), z = document.createElement('summary'), n = document.createElement('h2'), nom = t.textContent; d.className = s.className + ' sec'; d.id = 's-' + plat(nom).replace(/[^a-z]+/g, '-').slice(0, 40); n.textContent = nom; t.remove(); z.append(n); d.append(z, ...s.childNodes); s.replaceWith(d);
+  }
+}
+let deplies = [];
+addEventListener('beforeprint', () => { deplies = [...document.querySelectorAll('main details.sec:not([open])')]; for (const d of deplies) d.open = true; });
+addEventListener('afterprint', () => { for (const d of deplies) d.open = false; });
 export async function rendre({ haut = false } = {}) {
   const j = ++jeton; S.route = route(); const page = R[S.route][2], y = scrollY, foc = document.activeElement?.id, sel = document.activeElement?.selectionStart, ouv = new Set([...document.querySelectorAll('details[open][id]')].map(d => d.id)), ferm = new Set([...document.querySelectorAll('details[id]:not([open])')].map(d => d.id));
   let c; const g = $('#contenu'); if (haut && g) g.innerHTML = '<p class="demarrage">Chargement…</p>'; viderGraphes(); try { c = await page.rendre(); } catch (e) { console.error(e); c = `<h1>${R[S.route][0]}</h1><div class="msg err" role="alert">Cet écran n’a pas pu s’afficher : ${h(e.message)}. Vos données sont intactes.</div><button data-act="recharger">Réessayer</button>`; } if (j !== jeton) return;
@@ -27,7 +37,7 @@ export async function rendre({ haut = false } = {}) {
   $('#app').innerHTML = `<div class="cadre"><nav class="cote" aria-label="Navigation"><a class="marque" href="#/" aria-label="Accueil">${LOGO}</a>${TOUT.map(k => lien(k)).join('')}</nav>
   <header class="haut"><a class="marque" href="#/" aria-label="Et si, accueil">${LOGO}</a>${ico('chercher', 'Rechercher')}${ico('menu', 'Menu')}</header>
   <main id="contenu" tabindex="-1"><button class="espace ${S.espace} noprint" data-act="menu" aria-label="Espace ${ESPACES[S.espace]}, changer">${ESPACES[S.espace]}${S.reglages.horsLigne ? ', hors ligne' : ''}</button>${S.volatil ? `<div class="msg err">${h(S.volatil)}</div>` : ''}${c}</main><nav class="bas" aria-label="Navigation principale">${['', 'marches', 'portefeuille', 'minage'].map(k => lien(k)).join('')}</nav></div>`;
-  for (const d of document.querySelectorAll('details[id]')) { if (ouv.has(d.id)) d.open = true; else if (ferm.has(d.id)) d.open = false; } if (haut) scrollTo(0, 0); else { scrollTo(0, y); if (foc) { const e = document.getElementById(foc); e?.focus({ preventScroll: true }); try { if (sel != null) e?.setSelectionRange(sel, sel); } catch { } } } for (const a of document.querySelectorAll('.sousnav [aria-current]')) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 16;
+  replier(); for (const d of document.querySelectorAll('details[id]')) { if (ouv.has(d.id)) d.open = true; else if (ferm.has(d.id)) d.open = false; } if (haut) scrollTo(0, 0); else { scrollTo(0, y); if (foc) { const e = document.getElementById(foc); e?.focus({ preventScroll: true }); try { if (sel != null) e?.setSelectionRange(sel, sel); } catch { } } } for (const a of document.querySelectorAll('.sousnav [aria-current]')) a.parentElement.scrollLeft = a.offsetLeft - a.parentElement.offsetLeft - 16;
 }
 addEventListener('popstate', () => { if ($('#dlg').open) $('#dlg').close(); });
 addEventListener('hashchange', () => rendre({ haut: true }));
