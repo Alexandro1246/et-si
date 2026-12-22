@@ -2,19 +2,26 @@
 import { h, ouvrir, annoncer, lireChamp, $ } from './dom.js';
 import { S, memo } from './etat.js';
 import { simuler } from '../core/portfolio.js';
-import { ACTIFS_SCEN, BAS, HAUT, scenario, nettoyer, tauxPlan, anneesReelles } from '../core/scenarios.js';
-import { clone, uid, toDay, addMonths, fmt } from '../core/util.js';
+import { ACTIFS_SCEN, BAS, HAUT, nettoyer, tauxPlan, anneesReelles } from '../core/scenarios.js'; import { enDirect, neutre, projeter } from '../core/direct.js'; import { donnees } from './cours.js';
+import { clone, uid, toDay, addMonths, fromDay, fmt } from '../core/util.js';
 import { rendre as maj } from './app.js';
 import { apercu } from './p_simulateur.js';
 export const mes = () => S.reglages.mesScenarios || [];
 export const actif = () => mes().find(s => s.id === S.reglages.scenActif) || null;
-export const scene = (p, s = actif()) => scenario(p, s);
-export const nomScen = n => actif() ? n + ' (' + actif().nom + ')' : n;
+export const direct = () => S.reglages.vueActifs !== 'futur';
+/** Départ du suivi réel, commun à tous les plans : six mois en arrière tant que rien n'est choisi. */
+export const depuis = () => S.reglages.depuis || fromDay(addMonths(toDay(donnees.auj), -6));
+export const planReel = p => enDirect(p, { debut: depuis(), auj: donnees.auj, series: donnees.series });
+export const scene = (p, s = actif()) => direct() ? planReel(p).p : projeter(p, s, donnees);
+/** Calcule un plan dans la vue affichée. Un cours réel manquant suspend le résultat, jamais remplacé par une estimation. */
+export function calculer(p, s = actif()) { if (!direct()) return simuler(projeter(p, s, donnees)); const d = planReel(p); return d.manque.length ? { ok: false, erreurs: d.manque, attente: true } : simuler(d.p); }
+export const nomScen = n => direct() ? n + ' (réel)' : n + ' (' + (actif()?.nom || SANS) + ')';
+const SANS = 'cours inchangés';
 const garder = () => memo('reglages', S.reglages), plan = () => S.pfs[S.sel].p;
 let ed = null, image = 0;
-const nbAns = p => Math.max(1, Math.ceil(((p.fin ? toDay(p.fin) : addMonths(toDay(p.debut), Math.round(p.annees * 12))) - toDay(p.debut) - 1) / 365.25));
-/** Taux du plan affiché, sinon du premier plan qui utilise l'actif. */
-const base = k => { for (const p of [plan(), ...S.pfs.map(o => o.p)]) { const t = tauxPlan(p, k); if (t !== null) return t; } return null; };
+const nbAns = p => { const q = neutre(p, donnees), d = toDay(q.debut); return Math.max(1, Math.ceil(((q.fin ? toDay(q.fin) : addMonths(d, Math.round(q.annees * 12))) - d - 1) / 365.25)); };
+/** 0 % si un plan utilise l'actif, null sinon. */
+const base = k => { for (const p of [plan(), ...S.pfs.map(o => o.p)]) { const t = tauxPlan(neutre(p, donnees), k); if (t !== null) return t; } return null; };
 const valeur = (k, i) => ed.s.annees[k]?.[i] ?? null;
 const pc = v => String(+(v * 100).toFixed(1)).replace('.', ',').replace('-', '−'), borne = (k, v) => Math.min(ACTIFS_SCEN[k][2], Math.max(ACTIFS_SCEN[k][1], v));
 function poser(k, i, v) { const a = ed.s.annees[k] || []; for (let j = a.length; j < ed.nb; j++) a[j] = null; if (i === 'tout') for (let j = 0; j < ed.nb; j++) a[j] = v; else a[i] = v; if (a.some(x => x !== null)) ed.s.annees[k] = a; else delete ed.s.annees[k]; }
@@ -22,19 +29,19 @@ function rangee(k, i, lib, note) {
   const [, min, max, pas] = ACTIFS_SCEN[k], v = i === 'tout' ? ed.b[k] : valeur(k, i) ?? ed.b[k], x = borne(k, v), libre = i !== 'tout' && valeur(k, i) === null;
   return `<div class="an${libre ? ' libre' : ''}"><label for="a-${i}">${lib}<small>${note}</small></label><span class="bte"><input id="n-${i}" data-ann="${i}" data-t="pct" inputmode="text" autocomplete="off" aria-label="${lib}, en %" value="${i === 'tout' ? '' : pc(v)}"${i === 'tout' ? ' placeholder="…"' : ''}><span>%</span></span><input type="range" id="a-${i}" data-an="${i}" min="${min}" max="${max}" step="${pas}" value="${x}" aria-valuetext="${pc(v)} %" style="--p:${(x - min) / (max - min) * 100}%"></div>`;
 }
-const fin = i => new Date(addMonths(toDay(plan().debut), 12 * (i + 1)) * 864e5).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+const fin = i => new Date(addMonths(toDay(donnees.auj), 12 * (i + 1)) * 864e5).toLocaleDateString('fr-FR', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 function corps() {
   const k = ed.k, reelles = []; for (let y = 2016; y <= 2025; y++) reelles.push(`<option value="${y}"${ed.dep === y ? ' selected' : ''}>${ed.nb > 1 && y < 2025 ? `Les années ${y} à ${Math.min(2025, y + ed.nb - 1)}` : `L’année ${y}`}</option>`);
   return `<label class="champ" for="scen-nom">Nom<input id="scen-nom" type="text" maxlength="30" value="${h(ed.s.nom)}"></label>
-  <label class="champ" for="scen-dep">Partir de<select id="scen-dep"><option value="">Ce que j’ai réglé</option><option value="plan">Mes taux fixes</option><optgroup label="Années réelles">${reelles.join('')}</optgroup></select></label>
+  <label class="champ" for="scen-dep">Partir de<select id="scen-dep"><option value="">Ce que j’ai réglé</option><option value="plan">Cours inchangés, 0 % partout</option><optgroup label="Années réelles">${reelles.join('')}</optgroup></select></label>
   <div class="choix2 actifs" role="group" aria-label="Placement à régler">${ed.ks.map(a => `<button data-act="scenActifChoix" data-k="${a}" aria-pressed="${a === k}">${ACTIFS_SCEN[a][0]}</button>`).join('')}</div>
-  <p class="petit sous">${k === 'minage' ? 'Plus la difficulté monte, moins le mineur produit de BTC.' : 'Évolution sur l’année. Une année en gris garde le taux de votre plan.'}${ed.dep && ed.sans.includes(k) ? ' Pas d’historique embarqué pour ce placement : le taux du plan est gardé.' : ''}${ed.dep && k === 'action' && !ed.sans.includes(k) ? ' Repère utilisé : l’indice S&amp;P 500, pas vos titres.' : ''}</p>
+  <p class="petit sous">${k === 'minage' ? 'Plus la difficulté monte, moins le mineur produit de BTC.' : 'Évolution sur l’année. Une année en gris reste à 0 % : rien n’est supposé à votre place.'}${ed.dep && ed.sans.includes(k) ? ' Pas d’historique embarqué pour ce placement : ses cours restent inchangés.' : ''}${ed.dep && k === 'action' && !ed.sans.includes(k) ? ' Repère utilisé : l’indice S&amp;P 500, pas vos titres.' : ''}</p>
   ${rangee(k, 'tout', 'Toutes les années', 'Met la même valeur partout')}${Array.from({ length: ed.nb }, (_, i) => rangee(k, i, 'Année ' + (i + 1), 'jusqu’en ' + fin(i))).join('')}
-  <button class="lien" data-act="scenVider">Reprendre le taux du plan pour ce placement</button>
-  <p class="petit sous">Entre deux années, la courbe est lissée : une chute puis une reprise dans la même année ne se voit pas. Un historique figé ou une trajectoire saisie dans un plan ne change pas.</p>
+  <button class="lien" data-act="scenVider">Remettre ce placement à 0 %</button>
+  <p class="petit sous">Entre deux années, la courbe est lissée : une chute puis une reprise dans la même année ne se voit pas. Une trajectoire saisie dans un plan ne change pas.</p>
   <div class="rang"><button class="p" data-act="fermer">Terminé</button><button data-act="scenCopier">Dupliquer</button><button data-act="scenSupprimer">Supprimer</button></div>`;
 }
-const voir = () => { $('#apercu-scen').innerHTML = apercu(simuler(scene(plan(), ed.s)), ed.r0, 'face aux taux fixes'); };
+const voir = () => { $('#apercu-scen').innerHTML = apercu(calculer(plan(), ed.s), ed.r0, 'face aux cours inchangés'); };
 const dessiner = () => { $('#edit-scen').innerHTML = corps(); voir(); };
 /** Remet curseurs et champs à jour sans les recréer, pour ne pas couper le geste en cours. */
 function suivre(sauf) {
@@ -43,8 +50,8 @@ function suivre(sauf) {
 }
 async function enregistrer() { const L = mes(), i = L.findIndex(s => s.id === ed.s.id), s = { ...clone(ed.s), annees: nettoyer(ed.s.annees) }; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
 function editer(s) {
-  const p = plan(), utiles = Object.keys(ACTIFS_SCEN).filter(k => base(k) !== null); if (!utiles.length) throw new Error('Aucun placement de vos plans ne suit un taux annuel. Il n’y a rien à faire varier.');
-  const ici = utiles.filter(k => tauxPlan(p, k) !== null); ed = { s: clone(s), nb: nbAns(p), ks: [...ici, ...utiles.filter(k => !ici.includes(k))], k: ici[0] || utiles[0], b: Object.fromEntries(utiles.map(k => [k, base(k)])), r0: simuler(p), dep: null, sans: [] };
+  const p = plan(), utiles = Object.keys(ACTIFS_SCEN).filter(k => base(k) !== null); if (!utiles.length) throw new Error('Placez d’abord un montant dans un plan.');
+  const ici = utiles.filter(k => tauxPlan(neutre(p, donnees), k) !== null); ed = { s: clone(s), nb: nbAns(p), ks: [...ici, ...utiles.filter(k => !ici.includes(k))], k: ici[0] || utiles[0], b: Object.fromEntries(utiles.map(k => [k, base(k)])), r0: calculer(p, null), dep: null, sans: [] };
   ouvrir('Mon scénario', '<div class="apercu" id="apercu-scen" aria-live="off"></div><div id="edit-scen"></div>', 'scenario'); dessiner();
 }
 document.addEventListener('input', e => { const i = e.target.dataset?.an; if (i === undefined || !ed) return; const v = +(+e.target.value).toFixed(4); poser(ed.k, i === 'tout' ? i : +i, v); if (i === 'tout') { const [, min, max] = ACTIFS_SCEN[ed.k]; e.target.style.setProperty('--p', (v - min) / (max - min) * 100 + '%'); $('#n-tout').value = pc(v); } suivre(e.target); cancelAnimationFrame(image); image = requestAnimationFrame(voir); });
@@ -63,8 +70,8 @@ document.addEventListener('change', async e => {
 export async function reprendre(parcours) {
   if (!parcours) S.reglages.scenActif = null; else { const annees = nettoyer(parcours), j = JSON.stringify(annees); let s = mes().find(x => JSON.stringify(nettoyer(x.annees)) === j); if (!s) { s = { id: uid('s'), nom: 'Scénario d’archive', annees }; S.reglages.mesScenarios = [...mes(), s]; } S.reglages.scenActif = s.id; } await garder();
 }
-export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scénario de marché">${[null, ...mes()].map(s => { const on = s === actif(), z = on ? r : simuler(scene(p, s)); return `<button data-act="scenario" data-k="${s ? h(s.id) : ''}" aria-pressed="${on}"><span>${s ? h(s.nom) : 'Taux fixes'}</span><b>${z.ok ? fmt.eur(z.final, 0) : '—'}</b></button>`; }).join('')}<button class="plus" data-act="scenNouveau"><span>Nouveau</span><b aria-hidden="true">+</b></button></div>
-  ${actif() ? '<button class="modif" data-act="scenModifier">Modifier ce scénario</button>' : `<p class="petit sous">${mes().length ? 'Taux fixes : chaque placement avance du même pourcentage tous les ans.' : 'Ici, chaque placement avance du même pourcentage tous les ans. Touchez « Nouveau » pour décider vous-même des bonnes et des mauvaises années.'}</p>`}`;
+export const barre = (p, r) => `<div class="scen" role="group" aria-label="Scénario de marché">${[null, ...mes()].map(s => { const on = s === actif(), z = on ? r : calculer(p, s); return `<button data-act="scenario" data-k="${s ? h(s.id) : ''}" aria-pressed="${on}"><span>${s ? h(s.nom) : 'Cours inchangés'}</span><b>${z.ok ? fmt.eur(z.final, 0) : '—'}</b></button>`; }).join('')}<button class="plus" data-act="scenNouveau"><span>Nouveau</span><b aria-hidden="true">+</b></button></div>
+  ${actif() ? '<button class="modif" data-act="scenModifier">Modifier ce scénario</button>' : `<p class="petit sous">${'Ici, rien n’est prévu : les cours restent à leur valeur d’aujourd’hui. ' + (mes().length ? 'Choisissez un de vos scénarios pour les faire bouger.' : 'Touchez « Nouveau » pour décider vous-même des bonnes et des mauvaises années.')}</p>`}`;
 export const actions = {
   scenario: async b => { S.reglages.scenActif = b.dataset.k || null; await garder(); await maj(); },
   scenNouveau: async () => { let n = mes().length + 1; while (mes().some(s => s.nom === 'Scénario ' + n)) n++; editer({ id: uid('s'), nom: 'Scénario ' + n, annees: {} }); },

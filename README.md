@@ -1,6 +1,6 @@
 # Et si
 
-Simulateur personnel : comment évolue un capital réparti entre cryptomonnaies, ETF, private equity, minage et actions, et quelle part reste récupérable. Tout est calculé et conservé sur l'appareil. Aucun compte, aucun ordre, aucune télémétrie. Ce n'est pas un conseil en investissement.
+Simulateur personnel : ce que vaut maintenant, aux cours réels, un capital réparti entre cryptomonnaies, ETF, private equity, minage et actions, et quelle part reste récupérable. Tout est calculé et conservé sur l'appareil. Aucun compte, aucun ordre, aucune télémétrie. Ce n'est pas un conseil en investissement.
 
 ## Installer sur iPhone
 
@@ -8,7 +8,7 @@ Ouvrir l'adresse dans Safari, puis Partager, « Sur l'écran d'accueil ».
 
 ## Ce qui sort de l'appareil
 
-Des symboles, des dates et un nombre de jours, envoyés aux sites de cours (Kraken, CoinGecko, BCE et, si une clé personnelle est saisie, Alpha Vantage). Jamais les montants ni les opérations.
+Des symboles, des dates et un nombre de jours, envoyés aux sites de cours (Kraken, CoinGecko, BCE, Coin Metrics et, si une clé personnelle est saisie, Alpha Vantage). Jamais les montants ni les opérations.
 
 ## Données et licences
 

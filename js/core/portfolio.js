@@ -110,6 +110,7 @@ export function simuler(p, opt = {}) {
     mk[a] = opt.marche?.[a] ? Float64Array.from(opt.marche[a]) : M[a].serie?.length ? palier(M[a].serie, n, j0).px : Float64Array.from({ length: n + 1 }, (_, i) => M[a].px * growth(M[a].r || 0, i));
     for (const c of p.chocs || []) if (c.cible === 'crypto' || c.cible === a) for (let i = addMonths(j0, c.mois) - j0; i <= n; i++) mk[a][i] *= c.facteur;
   }
+  const puiss = p.reseau?.length ? palier(p.reseau, n, j0).px : null, reseau = opt.reseau || (puiss && (i => ({ eh: puiss[i] }))); // puissance réelle du réseau, jour par jour
   let cash = p.capital, verse = p.capital, retires = 0, reserve = 0, deficit = 0, premierDeficit = null;
   const alertes = [], journal = [], leger = !!opt.leger;
   const log = (i, l, type, montant, note) => { if (!leger) journal.push({ date: fromDay(j0 + i), ligne: l, type, montant, note }); };
@@ -207,7 +208,7 @@ export function simuler(p, opt = {}) {
     // 3. Revenus puis charges, transferts et réinvestissement (minage)
     for (const s of S) {
       if (s.aPayer?.length) { const p1 = s.aPayer.filter(x => x.i <= i); if (p1.length) { s.aPayer = s.aPayer.filter(x => x.i > i); for (const x of p1) { const m = x.m / (s.usd ? fx[i] : 1); cash += m; s.revenus += m; log(i, s.l.nom, 'dividende', m); if (s.l.reinvestir) s.attente += m; } } }
-      if (s.mine) { const ext = s.mine.jour(i, mk.BTC[i] * fx[i], fx[i], opt.reseau ? opt.reseau(i) : null, false); if (ext > 0) { const paye = besoin(i, ext, 'charges de minage ' + s.l.nom); s.achats += paye; s.frais += paye; } }
+      if (s.mine) { const ext = s.mine.jour(i, mk.BTC[i] * fx[i], fx[i], reseau ? reseau(i) : null, false); if (ext > 0) { const paye = besoin(i, ext, 'charges de minage ' + s.l.nom); s.achats += paye; s.frais += paye; } }
       if (s.px && i > 0 && s.q > 0) { const f0 = s.usd ? fx[i - 1] : 1, f1 = s.usd ? fx[i] : 1; const r = s.div.find(d => d.i === i)?.ratio || 1; if (s.usd) s.effetFx += s.q * s.px[i - 1] / r * (1 / f1 - 1 / f0); s.effetPrix += s.q * (s.px[i] - s.px[i - 1] / r) / f1; }
     }
     // 4. Clôture
@@ -237,7 +238,7 @@ export function simuler(p, opt = {}) {
   });
   const categories = Object.fromEntries(ORDRE.map(c => { const L = lignes.filter(l => l.cat === c); return [c, { valeur: L.reduce((a, l) => a + l.valeur, 0), gain: L.reduce((a, l) => a + l.gain, 0), poids: final > 0 ? L.reduce((a, l) => a + l.valeur, 0) / final : null, cible: p.lignes.filter(l => l.cat === c).reduce((a, l) => a + affecte(l), 0) / p.capital, presente: L.length > 0 }]; }));
   const dates = Array.from({ length: N }, (_, i) => fromDay(j0 + i)), annuel = [];
-  for (let a = 0; ; a++) { const i = Math.min(n, addMonths(j0, a * 12) - j0); annuel.push({ date: dates[i], capitalVerse: R.verse[i], patrimoine: tot[i], mobilisable: R.mobil[i], indisponible: tot[i] - R.mobil[i], tresorerie: R.cash[i], reserve: R.reserve[i], engagements: R.engage[i], revenus: R.revenus[i], frais: R.frais[i], ...Object.fromEntries(ORDRE.map(c => [c, S.reduce((x, s, k) => x + (s.l.cat === c ? R.lignes[k][i] : 0), 0)])) }); if (i >= n) break; }
+  for (let a = 0; ; a++) { const i = Math.min(n, addMonths(j0, a * (p.pasMois || 12)) - j0); annuel.push({ date: dates[i], capitalVerse: R.verse[i], patrimoine: tot[i], mobilisable: R.mobil[i], indisponible: tot[i] - R.mobil[i], tresorerie: R.cash[i], reserve: R.reserve[i], engagements: R.engage[i], revenus: R.revenus[i], frais: R.frais[i], ...Object.fromEntries(ORDRE.map(c => [c, S.reduce((x, s, k) => x + (s.l.cat === c ? R.lignes[k][i] : 0), 0)])) }); if (i >= n) break; }
   return { ok: true, j0, n, dates, btcFinal: mk.BTC?.[n], final, gain, verse, retires, perf: verse > 0 ? gain / verse : null, twr: indice - 1, twrAn: an > 0 && indice > 0 ? Math.pow(indice, 1 / an) - 1 : null, tri: T, dd,
     cagr: !fluxTri.slice(1, -1).length && final > 0 ? Math.pow(final / p.capital, 1 / an) - 1 : null, reel: p.inflation == null ? null : final / growth(p.inflation, n),
     mobilisable: R.mobil[n], cash: R.cash[n], reserve: R.reserve[n], engagements: R.engage[n], revenus: R.revenus[n], frais: R.frais[n], deficit, premierDeficit, lignes, categories, annuel, alertes, journal,

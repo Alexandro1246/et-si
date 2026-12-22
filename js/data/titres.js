@@ -1,0 +1,15 @@
+// Actions et ETF suivis en direct, sans clé : cours publics Kraken des versions numériques (xStocks), en dollars.
+import { requete, ErreurSource } from './fournisseurs.js';
+export const TITRES = {
+  etf: { VT: 'Monde entier (VT)', SPY: 'S&P 500 (SPY)', QQQ: 'Nasdaq 100 (QQQ)', VTI: 'États-Unis, tout le marché (VTI)', IEMG: 'Pays émergents (IEMG)', SCHF: 'Pays développés hors États-Unis (SCHF)', VGK: 'Europe (VGK)', FEZ: 'Euro Stoxx 50 (FEZ)', EWG: 'Allemagne (EWG)', IWM: 'Petites entreprises américaines (IWM)', SMH: 'Semi-conducteurs (SMH)', GLD: 'Or (GLD)', SLV: 'Argent métal (SLV)' },
+  action: { AAPL: 'Apple', MSFT: 'Microsoft', NVDA: 'Nvidia', GOOGL: 'Alphabet (Google)', AMZN: 'Amazon', META: 'Meta', TSLA: 'Tesla', AVGO: 'Broadcom', AMD: 'AMD', ASML: 'ASML', TSM: 'TSMC', ORCL: 'Oracle', NFLX: 'Netflix', CRM: 'Salesforce', PLTR: 'Palantir', COIN: 'Coinbase', MSTR: 'Strategy (MicroStrategy)', MARA: 'Mara', HOOD: 'Robinhood', JPM: 'JPMorgan', V: 'Visa', KO: 'Coca-Cola', PEP: 'PepsiCo', MCD: 'McDonald’s', JNJ: 'Johnson & Johnson', LLY: 'Eli Lilly', NVO: 'Novo Nordisk', PFE: 'Pfizer', LIN: 'Linde', XOM: 'ExxonMobil', UBER: 'Uber' }
+};
+const K = 'https://api.kraken.com/0/public/', ok = r => { if (r.error?.length) throw new ErreurSource(/rate|limit/i.test(r.error[0]) ? 'quota' : 'paire', r.error.join(', '), 60000); return r.result; }, val = x => { const v = Number(x); return Number.isFinite(v) && v > 0 ? v : null; };
+/** Milieu de la fourchette quand elle est serrée : certains titres s'échangent peu, le dernier échange peut dater. */
+export function prixTitre(t) { const a = val(t.a?.[0]), b = val(t.b?.[0]), c = val(t.c?.[0]); return a && b && a >= b && (a - b) / b < 0.03 ? (a + b) / 2 : c; }
+export async function titresTicker(L, o = {}) { if (!L.length) return {}; const r = ok(await requete(K + 'Ticker?pair=' + L.map(s => encodeURIComponent(s) + 'xUSD').join(',') + '&asset_class=tokenized_asset', o)), out = {}; for (const s of L) { const v = r[s + 'xUSD'] && prixTitre(r[s + 'xUSD']); if (v) out[s] = v; } return out; }
+/** Clôtures quotidiennes UTC, 720 au plus. La bougie du jour est écartée. */
+export async function titreJours(s, o = {}) { const r = ok(await requete(K + 'OHLC?pair=' + encodeURIComponent(s) + 'xUSD&interval=1440&asset_class=tokenized_asset', o)), b = r[s + 'xUSD']; if (!b?.length) throw new ErreurSource('paire', 'Titre absent'); return b.slice(0, -1).map(x => [new Date(x[0] * 1000).toISOString().slice(0, 10), val(x[4])]).filter(x => x[1]); }
+export async function euroDollar(o = {}) { const r = ok(await requete(K + 'Ticker?pair=EURUSD', o)), v = val(Object.values(r)[0]?.c?.[0]); if (!v) throw new ErreurSource('format', 'Change invalide'); return v; }
+/** Puissance quotidienne du réseau Bitcoin en EH/s, Coin Metrics Community (usage non commercial). */
+export async function reseauJours(depuis, o = {}) { const r = await requete('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=HashRate&frequency=1d&page_size=1000&start_time=' + depuis, o); return (r.data || []).map(x => [x.time.slice(0, 10), val(x.HashRate) / 1e6]).filter(x => x[1] > 0); }
