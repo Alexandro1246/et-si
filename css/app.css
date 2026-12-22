@@ -105,3 +105,4 @@ dialog{background:var(--fond);border:1px solid var(--filet);padding:1.3rem}butto
 @media (max-width:480px){.bloc{padding:0}th,td{padding:.85rem .35rem}}
 @media print{main details>summary{min-height:0;padding:.6rem 0 .2rem}main details>summary::before,.choix2{display:none}}
 main>h1{margin-bottom:1.7rem}main>h1+p{margin-top:-1rem}main>p+.bloc,main>.rang+.bloc,main>p+.sousnav{margin-top:2.2rem}.etq{white-space:nowrap}
+.graphe svg{font-size:12.5px}.plans{margin:1.2rem 0 1.4rem}.plans button,.plans p{display:grid;grid-template-columns:18px 1fr auto;gap:.8rem;align-items:center;width:100%;min-height:44px;border:0;border-radius:0;padding:.3rem 0;margin:0;max-width:none;color:var(--encre2);font-weight:400;text-align:left}.plans i{height:2px}.plans b{font-weight:500}.plans [aria-current]{color:var(--encre)}.plans [aria-current] i{height:5px;border-radius:3px}.plans [aria-current] :is(span,b){font-weight:650}
