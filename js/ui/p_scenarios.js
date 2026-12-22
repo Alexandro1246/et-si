@@ -52,7 +52,8 @@ function suivre(sauf) {
 }
 async function enregistrer() { const L = mes(), i = L.findIndex(s => s.id === ed.s.id), s = { ...clone(ed.s), annees: nettoyer(ed.s.annees) }; S.reglages.mesScenarios = i < 0 ? [...L, s] : L.map((x, j) => j === i ? s : x); S.reglages.scenActif = s.id; await garder(); await maj(); }
 function editer(s) {
-  const p = plan(), utiles = Object.keys(ACTIFS_SCEN).filter(k => base(k) !== null); if (!utiles.length) throw new Error('Placez d’abord un montant dans votre plan.');
+  const p = plan(), utiles = Object.keys(ACTIFS_SCEN).filter(k => base(k) !== null);
+  const vide = !p.lignes.some(l => l.montant > 0); if (vide || !utiles.length) return ouvrir(vide ? 'Capital à répartir' : 'Rien à faire varier', `<p>${vide ? `Vos ${fmt.eur(p.capital, 0)} sont bien enregistrés, mais ils ne sont placés nulle part. Un scénario fait varier des placements : choisissez d’abord où va cet argent.` : 'Un scénario fait varier des cours. Ce plan n’a pour l’instant aucun placement qui en suit un : choisissez le titre de votre action, ou placez un montant ailleurs.'}</p><button class="p" data-act="versRepartition">Répartir mon capital</button>`, 'avis');
   const ici = utiles.filter(k => tauxPlan(neutre(p, donnees), k) !== null); ed = { s: clone(s), nb: nbAns(p), ks: [...ici, ...utiles.filter(k => !ici.includes(k))], k: ici[0] || utiles[0], b: Object.fromEntries(utiles.map(k => [k, base(k)])), r0: calculer(p, null), dep: null, sans: [] };
   ouvrir('Mon scénario', '<div class="apercu" id="apercu-scen" aria-live="off"></div><div id="edit-scen"></div>', 'scenario'); dessiner();
 }

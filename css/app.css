@@ -139,3 +139,6 @@ nav.bas a{font-size:.7rem}html{scroll-padding:70px 0 90px}
 @media (min-width:900px){.bandeau.demo{top:0}.bandeau.demo~* .apercu{top:52px}.accueil>button{width:auto;display:inline-flex;margin-right:.6rem}}
 .bascule button{font-size:.9rem;padding:.35rem .2rem;white-space:nowrap}main>.graphe,main>[data-graphe]{margin-bottom:2rem!important}@media (max-width:340px){.bascule button{white-space:normal}}
 .zero{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.7rem 0;border-top:1px solid var(--filet)}.zero p{margin:0}.zero small{display:block;color:var(--encre2);font-size:.84rem}.zero button{flex:none}.zero button:disabled{opacity:.45}
+#dlg.avis ul{padding-left:1.2rem}#dlg.avis li{margin:.5rem 0}footer.avis{margin-top:2.6rem;padding-top:1rem;border-top:1px solid var(--filet);color:var(--encre2);font-size:.84rem}footer.avis .lien{font-size:inherit;min-height:44px}
+.bulle b{white-space:nowrap}.bulle div{align-items:start}.bulle .fermer{display:none;position:absolute;top:0;right:0;width:44px;height:44px;min-height:0;padding:0 0 4px;margin:0;border:0;background:none;color:var(--encre);font-size:1.3rem;line-height:1}@media (hover:none){.bulle{pointer-events:auto;cursor:pointer}.bulle .fermer{display:block}.bulle strong{display:block;padding-right:2.4rem;line-height:32px}}
+.cause+button{margin-bottom:1.4rem}
