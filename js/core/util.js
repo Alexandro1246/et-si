@@ -1,5 +1,5 @@
 // Dates (UTC, numéro de jour), décimaux exacts (BigInt) et formats français.
-export const VERSION_CALCUL = '1.0.0';
+export const VERSION_CALCUL = '1.1.0';
 const JOUR = 86400000;
 export const toDay = s => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || '');
@@ -57,14 +57,14 @@ function rdiv(a, b) { // arrondi au plus proche, demi à l'écart de zéro
 const nf = {};
 const F = (min, max) => nf[min + '/' + max] ||= new Intl.NumberFormat('fr-FR', { minimumFractionDigits: min, maximumFractionDigits: max });
 const ok = x => x !== null && x !== undefined && Number.isFinite(x);
-const z = x => Math.abs(x) < 1e-9 ? 0 : x;
+const z = (x, d = 9) => Math.abs(x) < 0.5 * 10 ** -d ? 0 : x; // jamais de « −0,00 »
 export const NC = 'non calculable';
 export const fmt = {
-  eur: (x, d = 2) => ok(x) ? F(d, d).format(z(x)) + '\u00a0€' : NC,
+  eur: (x, d = 2) => ok(x) ? F(d, d).format(z(x, d)) + '\u00a0€' : NC,
   cur: (x, c, d = 2) => ok(x) ? F(d, d).format(z(x)) + '\u00a0' + (c === 'EUR' ? '€' : c === 'USD' ? '$' : c) : NC,
-  signe: (x, d = 2) => ok(x) ? (x > 0.000001 ? '+' : '') + F(d, d).format(z(x)) + '\u00a0€' : NC,
+  signe: (x, d = 2) => ok(x) ? (z(x, d) > 0 ? '+' : '') + F(d, d).format(z(x, d)) + '\u00a0€' : NC,
   pct: (x, d = 1) => ok(x) ? F(0, d).format(z(x) * 100) + '\u00a0%' : NC,
-  pctS: (x, d = 1) => ok(x) ? (x > 0 ? '+' : '') + F(0, d).format(z(x) * 100) + '\u00a0%' : NC,
+  pctS: (x, d = 1) => ok(x) ? (z(x, d + 2) > 0 ? '+' : '') + F(0, d).format(z(x, d + 2) * 100) + '\u00a0%' : NC,
   num: (x, d = 2) => ok(x) ? F(0, d).format(z(x)) : NC,
   btc: x => ok(x) ? F(8, 8).format(z(x)) + '\u00a0BTC' : NC,
   sats: x => ok(x) ? F(0, 0).format(Math.round(x * 1e8)) + '\u00a0sats' : NC,

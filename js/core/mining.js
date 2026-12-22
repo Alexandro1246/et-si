@@ -122,7 +122,7 @@ export const ETUDE_DEFAUT = {
   achatBtcFrais: 0.0026, achatBtcSpread: 0, venteBtcFrais: 0, etfFraisFixe: 0, etfFrais: 0.0035, etfEntiere: false,
   hybride: 0.5, mineur: { ...MINEUR_DEFAUT }, codes: ['A', 'B', 'C', 'D', 'E']
 };
-export const LIBELLES = { A: 'BTC direct', B: 'Mineur, BTC conservés', C: 'Mineur, 100 % réinvesti', D: 'Mineur hybride', E: 'ETF Monde (indice hypothétique)' };
+export const LIBELLES = { A: 'Achat direct de BTC', B: 'Mineur, BTC conservés', C: 'Mineur, 100 % réinvesti', D: 'Mineur hybride', E: 'ETF Monde (indice hypothétique)' };
 
 /** Liste précise des données manquantes ou incohérentes. */
 export function controlerEtude(h) {

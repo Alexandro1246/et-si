@@ -3,7 +3,7 @@ import { toDay, addMonths, growth, growthEntre, tauxAnnuels, isWeekend, fromDay 
 import { tri, baisseMax, multiplesFonds } from './finance.js';
 import { creerMineur, MINEUR_DEFAUT } from './mining.js';
 
-export const CATEGORIES = { crypto: 'Cryptomonnaies', etf: 'ETF', pe: 'Private equity', minage: 'Minage GoMining', action: 'Actions en direct' };
+export const CATEGORIES = { crypto: 'Cryptomonnaies', etf: 'ETF', pe: 'Capital-investissement', minage: 'Minage GoMining', action: 'Actions en direct' };
 export const ORDRE = ['crypto', 'etf', 'pe', 'minage', 'action'];
 
 /** Hypothèses de marché communes à tous les portefeuilles comparés. Valeurs fictives. */
@@ -17,7 +17,7 @@ const COM = { fraisFixe: 0, fraisPct: 0, spread: 0, fraction: true, devise: 'EUR
 export const LIGNE = {
   crypto: (actif = 'BTC') => ({ ...structuredClone(COM), cat: 'crypto', nom: { BTC: 'Bitcoin (BTC)', ETH: 'Ethereum (ETH)', SOL: 'Solana (SOL)' }[actif] || actif, actif, mode: 'marche', fraisPct: 0.0026, sortiePct: 0.0026, montant: 0 }),
   etf: () => ({ ...structuredClone(COM), cat: 'etf', nom: 'ETF Monde capitalisant', isin: '', taux: 0.05, px0: 100, fraisPct: 0.0035, sortiePct: 0.0035, fraction: false, brut: false, ter: 0, montant: 0 }),
-  action: () => ({ ...structuredClone(COM), cat: 'action', nom: 'Action (à renommer)', symbole: '', taux: 0.06, px0: 50, fraisPct: 0.0035, sortiePct: 0.0035, fraction: false, montant: 0 }),
+  action: () => ({ ...structuredClone(COM), cat: 'action', nom: 'Action à sélectionner', symbole: '', taux: 0.06, px0: 50, fraisPct: 0.0035, sortiePct: 0.0035, fraction: false, montant: 0 }),
   pe: () => ({ cat: 'pe', nom: 'Fonds non coté', mode: 'economique', taux: 0.08, montant: 0, ticket: 0, reserve: true, fraisPct: 0, appels: [{ mois: 0, part: 0.6 }, { mois: 12, part: 0.4 }], distributions: [], vl: [], vlAuto: 0.08, sortieMois: 60, reportMois: 0, decote: 0 }),
   minage: () => ({ cat: 'minage', nom: 'Mineur hébergé (fictif)', mode: 'economique', taux: 0, montant: 0, mineur: { ...MINEUR_DEFAUT } })
 };
@@ -29,7 +29,7 @@ export function affecte(l) {
 }
 const appelsEur = l => l.appels.map(a => ({ mois: a.mois, montant: a.montant ?? l.montant * a.part, imprevu: a.imprevu })).sort((a, b) => a.mois - b.mois);
 export function bilanAffectation(p) {
-  const tot = p.lignes.reduce((s, l) => s + affecte(l), 0), reste = p.capital - tot;
+  const tot = p.lignes.reduce((s, l) => s + affecte(l), 0) + (p.attente || 0), reste = p.capital - tot;
   const frais = p.lignes.reduce((s, l) => s + fraisEntree(l, affecte(l)), 0);
   return { total: tot, reste: Math.max(0, Math.round(reste * 100) / 100), depassement: reste < -0.004 ? -reste : 0, frais, poids: Object.fromEntries(ORDRE.map(c => [c, p.capital > 0 ? p.lignes.filter(l => l.cat === c).reduce((s, l) => s + affecte(l), 0) / p.capital : 0])) };
 }
@@ -42,7 +42,7 @@ export function controler(p) {
   if (Number.isNaN(toDay(p.debut))) e.push('La date de départ est absente ou invalide.');
   if (p.fin && !(toDay(p.fin) > toDay(p.debut))) e.push('La date de fin doit suivre la date de départ.');
   if (!p.fin && !(p.annees > 0)) e.push('L’horizon doit être positif.');
-  const b = bilanAffectation(p); if (b.depassement) e.push('Dépassement de ' + b.depassement.toFixed(2).replace('.', ',') + ' € : réduisez une ligne ou augmentez le capital.');
+  const b = bilanAffectation(p); if (b.depassement) e.push('Dépassement de ' + new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(b.depassement) + ' € : réduisez une ligne ou augmentez le capital.');
   const pos = v => typeof v === 'number' && v > 0;
   for (const l of p.lignes) {
     if (!(l.montant >= 0)) e.push(l.nom + ' : montant négatif ou absent.');
@@ -91,7 +91,7 @@ const estLiquide = l => l.cat === 'crypto' || l.cat === 'etf' || l.cat === 'acti
 
 /** Remplace les taux du plan par ceux du scénario, année par année. Un historique ou une trajectoire saisie reste tel quel. */
 function avecParcours(p) {
-  const P = p.parcours; if (!P) return p; const t = (k, r) => P[k] ? tauxAnnuels(P[k], r) : r, marche = { ...p.marche };
+  const P = p.parcours; if (!P) return p; const E = k => p.decalage?.[k] || 0, plus = (v, e) => e ? Math.max(-0.95, v + e) : v, t = (k, r) => P[k] ? tauxAnnuels(P[k].map(v => v === null ? null : plus(v, E(k))), plus(r || 0, E(k))) : r, marche = { ...p.marche };
   for (const a of ['BTC', 'ETH', 'SOL']) if (marche[a]) marche[a] = { ...marche[a], r: t(a, marche[a].r || 0) };
   return { ...p, marche, lignes: p.lignes.map(l => l.cat === 'minage' ? (l.mode === 'taux' || !l.mineur ? l : { ...l, mineur: { ...l.mineur, diffAn: t('minage', l.mineur.diffAn) } })
     : l.mode === 'taux' ? { ...l, taux: t(l.cat === 'crypto' ? (P[l.actif] ? l.actif : 'BTC') : l.cat, l.taux) } : l.cat === 'pe' && l.vlAuto != null ? { ...l, vlAuto: t('pe', l.vlAuto) } : l) };
@@ -113,7 +113,7 @@ export function simuler(p, opt = {}) {
   const puiss = p.reseau?.length ? palier(p.reseau, n, j0).px : null, reseau = opt.reseau || (puiss && (i => ({ eh: puiss[i] }))); // puissance réelle du réseau, jour par jour
   let cash = p.capital, verse = p.capital, retires = 0, reserve = 0, deficit = 0, premierDeficit = null;
   const alertes = [], journal = [], leger = !!opt.leger;
-  const log = (i, l, type, montant, note) => { if (!leger) journal.push({ date: fromDay(j0 + i), ligne: l, type, montant, note }); };
+  const log = (i, l, type, montant, note) => { if (!leger) journal.push({ date: fromDay(j0 + i), ligne: l.nom ?? l, id: l.id ?? null, type, montant, note }); }; // id : le nom d'une ligne peut changer ou se répéter
   const besoin = (i, m, quoi) => { // paiement borné à la trésorerie : aucun emprunt implicite
     const dispo = Math.max(0, cash), paye = Math.min(m, dispo); cash -= paye;
     if (m - paye > 0.005) { deficit += m - paye; if (!premierDeficit) premierDeficit = { date: fromDay(j0 + i), montant: m - paye, objet: quoi }; log(i, quoi, 'déficit', -(m - paye), 'trésorerie insuffisante'); }
@@ -138,12 +138,12 @@ export function simuler(p, opt = {}) {
   }
   const acheter = (s, i, montant) => { // montant frais compris
     const l = s.l; if (montant <= 0) return 0;
-    if (s.taux) { s.lots.push([i, montant]); s.achats += montant; cash -= montant; log(i, l.nom, 'achat', -montant); return montant; }
-    if (s.mine) { s.mine.acheter(i, montant); s.achats += montant; cash -= montant; log(i, l.nom, 'achat de puissance', -montant, (montant / l.mineur.prixTH).toFixed(2) + ' TH/s'); return montant; }
+    if (s.taux) { s.lots.push([i, montant]); s.achats += montant; cash -= montant; log(i, l, 'achat', -montant); return montant; }
+    if (s.mine) { s.mine.acheter(i, montant); s.achats += montant; cash -= montant; log(i, l, 'achat de puissance', -montant, (montant / l.mineur.prixTH).toFixed(2) + ' TH/s'); return montant; }
     const f = s.usd ? fx[i] : 1, pe = s.px[i] * (1 + (l.spread || 0) / 2) / f; if (!(pe > 0)) return 0;
     let q = (montant - (l.fraisFixe || 0)) / (1 + (l.fraisPct || 0)) / pe; if (!l.fraction) q = Math.floor(q + 1e-9); if (!(q > 0)) return 0;
     const brut = q * pe, fr = (l.fraisFixe || 0) + brut * (l.fraisPct || 0), t = brut + fr;
-    s.q += q; s.achats += t; s.frais += fr + q * (pe - s.px[i] / f); cash -= t; s.premierAchat ??= i; log(i, l.nom, 'achat', -t, q.toFixed(8).replace(/\.?0+$/, '') + ' unités'); return t;
+    s.q += q; s.achats += t; s.frais += fr + q * (pe - s.px[i] / f); cash -= t; s.premierAchat ??= i; log(i, l, 'achat', -t, q.toFixed(8).replace(/\.?0+$/, '') + ' unités'); return t;
   };
   const netVente = (s, i, q = s.q) => { const l = s.l, f = s.usd ? fx[i] : 1; const b = q * s.px[i] * (1 - (l.spread || 0) / 2) / f; return b <= 0 ? 0 : Math.max(0, b * (1 - (l.sortiePct || 0)) - (l.sortieFixe || 0)); };
   const val = (s, i) => {
@@ -155,9 +155,9 @@ export function simuler(p, opt = {}) {
   const vendre = (s, i, eur, motif) => { // vise un net en euros
     const plein = netVente(s, i); if (!(plein > 0) || (s.ouvert && !s.ouvert[i])) return 0;
     const l = s.l, f = s.usd ? fx[i] : 1; let q = eur >= plein ? s.q : (eur + (l.sortieFixe || 0)) / (s.px[i] * (1 - (l.spread || 0) / 2) / f * (1 - (l.sortiePct || 0)));
-    if (!l.fraction && eur < plein) q = Math.ceil(q - 1e-9); q = Math.min(q, s.q); const net = netVente(s, i, q); s.frais += q * s.px[i] / f - net; s.q -= q; s.ventes += net; cash += net; log(i, l.nom, 'vente', net, motif); return net;
+    if (!l.fraction && eur < plein) q = Math.ceil(q - 1e-9); q = Math.min(q, s.q); const net = netVente(s, i, q); s.frais += q * s.px[i] / f - net; s.q -= q; s.ventes += net; cash += net; log(i, l, 'vente', net, motif); return net;
   };
-  const N = n + 1, tot = new Float64Array(N), flux = new Float64Array(N), R = leger ? null : { cash: new Float64Array(N), reserve: new Float64Array(N), verse: new Float64Array(N), mobil: new Float64Array(N), engage: new Float64Array(N), revenus: new Float64Array(N), frais: new Float64Array(N), lignes: S.map(() => new Float64Array(N)) };
+  const N = n + 1, tot = new Float64Array(N), flux = new Float64Array(N), R = leger ? null : { cash: new Float64Array(N), reserve: new Float64Array(N), verse: new Float64Array(N), mobil: new Float64Array(N), sortie: new Float64Array(N), bloque: new Float64Array(N), engage: new Float64Array(N), revenus: new Float64Array(N), frais: new Float64Array(N), lignes: S.map(() => new Float64Array(N)) };
   const moisI = new Map(); if (p.mensuel > 0) for (let m = 1; ; m++) { const i = addMonths(j0, m) - j0; if (i > n) break; moisI.set(i, m); }
   const retr = new Map(); for (const r of p.retraits || []) { const i = r.date ? toDay(r.date) - j0 : addMonths(j0, r.mois) - j0; if (i >= 0 && i <= n) retr.set(i, (retr.get(i) || 0) + r.montant); }
   const rebI = new Set(); if (p.rebal?.mode === 'periodique') for (let m = p.rebal.mois; ; m += p.rebal.mois) { const i = addMonths(j0, m) - j0; if (i > n) break; rebI.add(i); }
@@ -166,7 +166,8 @@ export function simuler(p, opt = {}) {
     // 1. Événements connus : divisions, revenus détachés/versés, apports, retraits
     let fluxJ = 0;
     for (const s of S) if (s.px) {
-      for (const d of s.div) if (d.i === i && s.q > 0) { s.q *= d.ratio; log(i, s.l.nom, 'division', 0, '×' + d.ratio); }
+      for (const d of s.div) if (d.i === i && s.q > 0) { s.q *= d.ratio; log(i, s.l, 'division', 0, '×' + d.ratio); }
+      if (i > 0 && s.q > 0) { const f0 = s.usd ? fx[i - 1] : 1, f1 = s.usd ? fx[i] : 1, r = s.div.find(d => d.i === i)?.ratio || 1; if (s.usd) s.effetFx += s.q * s.px[i - 1] / r * (1 / f1 - 1 / f0); s.effetPrix += s.q * (s.px[i] - s.px[i - 1] / r) / f1; } // avant tout ordre du jour : un titre acheté aujourd'hui n'a pas profité de la hausse d'hier à aujourd'hui
       for (const d of s.evDiv) if (d.i === i && s.q > 0) s.aPayer.push({ i: Math.max(d.paie, i), m: s.q * (d.parTitre ?? s.px[i] * d.taux) });
     }
     if (moisI.has(i)) {
@@ -191,11 +192,11 @@ export function simuler(p, opt = {}) {
         const e = s.ev[s.k++];
         if (e.t === 'appel') {
           const fr = e.m * (s.l.fraisPct || 0), du = e.m + fr; if (s.l.reserve && !e.imprevu) reserve = Math.max(0, reserve - e.m); const paye = besoin(i, du, 'appel de fonds ' + s.l.nom), part = du > 0 ? paye / du : 0;
-          s.appele += e.m * part; if (!e.imprevu) s.appeleEng += e.m * part; s.frais += fr * part; s.achats += paye; s.apres += e.m * part; s.lots.push([i, e.m * part]); s.flux.push({ t: i, v: -paye }); log(i, s.l.nom, e.imprevu ? 'appel imprévu' : 'appel', -paye);
-        } else if (e.t === 'dist') { cash += e.m; s.distribue += e.m; s.ventes += e.m; s.apres -= e.m; s.lots.push([i, -e.m]); s.flux.push({ t: i, v: e.m }); log(i, s.l.nom, 'distribution', e.m); }
-        else { const v = e.t === 'vl' ? e.m : Math.max(0, s.lots.reduce((a, [d, m]) => a + m * growthEntre(s.l.vlAuto, d, i), 0)); s.vl = v; s.apres = 0; s.vlDate = i; log(i, s.l.nom, e.t === 'vl' ? 'valeur liquidative' : 'valeur liquidative hypothétique', 0, v.toFixed(2) + ' €'); }
+          s.appele += e.m * part; if (!e.imprevu) s.appeleEng += e.m * part; s.frais += fr * part; s.achats += paye; s.apres += e.m * part; s.lots.push([i, e.m * part]); s.flux.push({ t: i, v: -paye }); log(i, s.l, e.imprevu ? 'appel imprévu' : 'appel', -paye);
+        } else if (e.t === 'dist') { cash += e.m; s.distribue += e.m; s.ventes += e.m; s.apres -= e.m; s.lots.push([i, -e.m]); s.flux.push({ t: i, v: e.m }); log(i, s.l, 'distribution', e.m); }
+        else { const v = e.t === 'vl' ? e.m : Math.max(0, s.lots.reduce((a, [d, m]) => a + m * growthEntre(s.l.vlAuto, d, i), 0)); s.vl = v; s.apres = 0; s.vlDate = i; log(i, s.l, e.t === 'vl' ? 'valeur liquidative' : 'valeur liquidative hypothétique', 0, v.toFixed(2) + ' €'); }
       }
-      if (i === s.sortie) { const v = Math.max(0, (s.vl === null ? 0 : s.vl) + s.apres), net = v * (1 - (s.l.decote || 0)); cash += net; s.distribue += net; s.ventes += net; s.flux.push({ t: i, v: net }); s.sorti = true; if (s.l.reserve) reserve = Math.max(0, reserve - Math.max(0, s.engagement - s.appeleEng)); log(i, s.l.nom, 'sortie du fonds', net, s.l.decote ? 'décote ' + (s.l.decote * 100) + ' %' : ''); }
+      if (i === s.sortie) { const v = Math.max(0, (s.vl === null ? 0 : s.vl) + s.apres), net = v * (1 - (s.l.decote || 0)); cash += net; s.distribue += net; s.ventes += net; s.flux.push({ t: i, v: net }); s.sorti = true; if (s.l.reserve) reserve = Math.max(0, reserve - Math.max(0, s.engagement - s.appeleEng)); log(i, s.l, 'sortie du fonds', net, s.l.decote ? 'décote ' + (s.l.decote * 100) + ' %' : ''); }
     }
     // 2. Ordres simulés au premier cours accessible
     for (const s of S) if (s.attente > 0.005 && (!s.ouvert || s.ouvert[i])) { const m = Math.min(s.attente, Math.max(0, cash - reserve)); if (s.px && !(s.px[i] > 0)) continue; acheter(s, i, m); s.attente = 0; }
@@ -207,16 +208,15 @@ export function simuler(p, opt = {}) {
     }
     // 3. Revenus puis charges, transferts et réinvestissement (minage)
     for (const s of S) {
-      if (s.aPayer?.length) { const p1 = s.aPayer.filter(x => x.i <= i); if (p1.length) { s.aPayer = s.aPayer.filter(x => x.i > i); for (const x of p1) { const m = x.m / (s.usd ? fx[i] : 1); cash += m; s.revenus += m; log(i, s.l.nom, 'dividende', m); if (s.l.reinvestir) s.attente += m; } } }
+      if (s.aPayer?.length) { const p1 = s.aPayer.filter(x => x.i <= i); if (p1.length) { s.aPayer = s.aPayer.filter(x => x.i > i); for (const x of p1) { const m = x.m / (s.usd ? fx[i] : 1); cash += m; s.revenus += m; log(i, s.l, 'dividende', m); if (s.l.reinvestir) s.attente += m; } } }
       if (s.mine) { const ext = s.mine.jour(i, mk.BTC[i] * fx[i], fx[i], reseau ? reseau(i) : null, false); if (ext > 0) { const paye = besoin(i, ext, 'charges de minage ' + s.l.nom); s.achats += paye; s.frais += paye; } }
-      if (s.px && i > 0 && s.q > 0) { const f0 = s.usd ? fx[i - 1] : 1, f1 = s.usd ? fx[i] : 1; const r = s.div.find(d => d.i === i)?.ratio || 1; if (s.usd) s.effetFx += s.q * s.px[i - 1] / r * (1 / f1 - 1 / f0); s.effetPrix += s.q * (s.px[i] - s.px[i - 1] / r) / f1; }
     }
     // 4. Clôture
     let t = cash; if (leger) for (const s of S) t += val(s, i);
     else {
-      let mob = Math.max(0, cash - reserve), eng = 0, rev = 0, fr = 0;
-      S.forEach((s, k) => { const v = val(s, i); R.lignes[k][i] = v; t += v; rev += s.revenus + (s.mine ? 0 : 0); fr += s.frais + (s.mine ? s.mine.st.chargesEur - s.mine.st.externeEur : 0); if (s.px) mob += netVente(s, i); if (s.mine) mob += s.mine.st.retire * mk.BTC[i]; if (s.pe && !s.sorti) eng += Math.max(0, s.engagement - s.appeleEng); });
-      R.cash[i] = cash; R.reserve[i] = Math.min(reserve, cash); R.verse[i] = verse - retires; R.mobil[i] = mob; R.engage[i] = eng; R.revenus[i] = rev; R.frais[i] = fr;
+      let mob = Math.max(0, cash - reserve), sort = 0, bloc = 0, eng = 0, rev = 0, fr = 0;
+      S.forEach((s, k) => { const v = val(s, i); R.lignes[k][i] = v; t += v; rev += s.revenus + (s.mine ? 0 : 0); fr += s.frais + (s.mine ? s.mine.st.chargesEur - s.mine.st.externeEur : 0); if (s.px) { const net = netVente(s, i); mob += net; sort += v - net; } else { const libre = s.mine ? s.mine.st.retire * mk.BTC[i] : 0; mob += libre; bloc += v - libre; } if (s.pe && !s.sorti) eng += Math.max(0, s.engagement - s.appeleEng); });
+      R.cash[i] = cash; R.reserve[i] = Math.min(reserve, cash); R.verse[i] = verse - retires; R.mobil[i] = mob; R.sortie[i] = sort; R.bloque[i] = bloc; R.engage[i] = eng; R.revenus[i] = rev; R.frais[i] = fr;
     }
     tot[i] = t; flux[i] = fluxJ;
     const base = prev + fluxJ; if (base > 1e-9) indice *= t / base; prev = t;
@@ -227,9 +227,9 @@ export function simuler(p, opt = {}) {
   const an = n / 365, fluxTri = [{ t: 0, v: -p.capital }]; for (let i = 0; i <= n; i++) if (flux[i]) fluxTri.push({ t: i, v: -flux[i] }); fluxTri.push({ t: n, v: final });
   const T = tri(fluxTri);
   const lignes = S.map((s, k) => {
-    const v = R.lignes[k][n], g = v + s.ventes + s.revenus - s.achats, o = { id: s.l.id, nom: s.l.nom, cat: s.l.cat, valeur: v, achats: s.achats, ventes: s.ventes, revenus: s.revenus, frais: s.frais, gain: g, quantite: s.q ?? null, attente: s.attente || 0, effetFx: s.effetFx ?? null, effetPrix: s.effetPrix ?? null, bloque: !!s.bloque, liquidation: s.px ? netVente(s, n) : s.mine ? v : null };
-    if (s.pe) Object.assign(o, { appele: s.appele, distribue: s.distribue, engagementRestant: s.sorti ? 0 : Math.max(0, s.engagement - s.appeleEng), ...multiplesFonds({ appele: s.appele, distribue: s.distribue, valeur: v }), tri: tri([...s.flux, ...(s.sorti ? [] : [{ t: n, v }])]), vlDate: s.vlDate != null ? fromDay(j0 + s.vlDate) : null, sorti: s.sorti });
-    if (s.mine) { const m = s.mine.st; Object.assign(o, { minage: { puissance: s.mine.puissanceTotale(), btcHeberge: m.heb, btcRetire: m.retire, chargesEur: m.chargesEur, brutBtc: m.brutBtc, netBtc: m.netBtc, reinvBtc: m.reinvBtc, revente: s.mine.valeurRevente(), joursNeg: m.joursNeg, premierNeg: m.premierNeg ? fromDay(m.premierNeg) : null, perteBtc: m.perteBtc || 0, defaillance: m.perdu, externeEur: m.externeEur } });
+    const v = R.lignes[k][n], g = v + s.ventes + s.revenus - s.achats, o = { id: s.l.id, nom: s.l.nom, cat: s.l.cat, actif: s.l.actif ?? null, valeur: v, achats: s.achats, ventes: s.ventes, revenus: s.revenus, frais: s.frais, gain: g, quantite: s.q ?? null, attente: s.attente || 0, effetFx: s.effetFx ?? null, effetPrix: s.effetPrix ?? null, bloque: !!s.bloque, mobilisable: s.px ? netVente(s, n) : s.mine ? s.mine.st.retire * mk.BTC[n] : 0 }; o.fraisSortie = s.px ? v - o.mobilisable : 0; o.indisponible = s.px ? 0 : v - o.mobilisable;
+    if (s.pe) Object.assign(o, { engagement: s.engagement ?? s.l.montant, appele: s.appele, distribue: s.distribue, engagementRestant: s.sorti ? 0 : Math.max(0, s.engagement - s.appeleEng), ...multiplesFonds({ appele: s.appele, distribue: s.distribue, valeur: v }), tri: tri([...s.flux, ...(s.sorti ? [] : [{ t: n, v }])]), vlDate: s.vlDate != null ? fromDay(j0 + s.vlDate) : null, sorti: s.sorti });
+    if (s.mine) { const m = s.mine.st; Object.assign(o, { minage: { jetonsEur: s.mine.valeurJetonsUsd(n) / fx[n], puissance: s.mine.puissanceTotale(), btcHeberge: m.heb, btcRetire: m.retire, chargesEur: m.chargesEur, brutBtc: m.brutBtc, netBtc: m.netBtc, reinvBtc: m.reinvBtc, revente: s.mine.valeurRevente(), joursNeg: m.joursNeg, premierNeg: m.premierNeg ? fromDay(m.premierNeg) : null, perteBtc: m.perteBtc || 0, defaillance: m.perdu, externeEur: m.externeEur } });
       if (m.joursNeg) alertes.push(s.l.nom + ' : ' + m.joursNeg + ' jours à marge négative, premier le ' + fromDay(m.premierNeg).split('-').reverse().join('/') + ' (règle : ' + (s.l.mineur.regleNeg === 'arret' ? 'arrêt sans dette' : 'maintien à frais externes') + ').'); }
     if (s.mine && s.l.mineur.revente < 1) alertes.push(s.l.nom + ' : compté dès le premier jour à sa revente supposée, soit ' + Math.round(s.l.mineur.revente * 100) + ' % du prix payé. La baisse initiale du patrimoine vient de là.');
     if (s.px && s.premierAchat === null) alertes.push(s.l.nom + ' : ordre non exécuté, aucun cours accessible ou montant inférieur à un titre. Les fonds restent en trésorerie.');
@@ -238,16 +238,17 @@ export function simuler(p, opt = {}) {
   });
   const categories = Object.fromEntries(ORDRE.map(c => { const L = lignes.filter(l => l.cat === c); return [c, { valeur: L.reduce((a, l) => a + l.valeur, 0), gain: L.reduce((a, l) => a + l.gain, 0), poids: final > 0 ? L.reduce((a, l) => a + l.valeur, 0) / final : null, cible: p.lignes.filter(l => l.cat === c).reduce((a, l) => a + affecte(l), 0) / p.capital, presente: L.length > 0 }]; }));
   const dates = Array.from({ length: N }, (_, i) => fromDay(j0 + i)), annuel = [];
-  for (let a = 0; ; a++) { const i = Math.min(n, addMonths(j0, a * (p.pasMois || 12)) - j0); annuel.push({ date: dates[i], capitalVerse: R.verse[i], patrimoine: tot[i], mobilisable: R.mobil[i], indisponible: tot[i] - R.mobil[i], tresorerie: R.cash[i], reserve: R.reserve[i], engagements: R.engage[i], revenus: R.revenus[i], frais: R.frais[i], ...Object.fromEntries(ORDRE.map(c => [c, S.reduce((x, s, k) => x + (s.l.cat === c ? R.lignes[k][i] : 0), 0)])) }); if (i >= n) break; }
+  for (let a = 0; ; a++) { const i = Math.min(n, addMonths(j0, a * (p.pasMois || 12)) - j0); annuel.push({ date: dates[i], capitalVerse: R.verse[i], patrimoine: tot[i], mobilisable: R.mobil[i], indisponible: R.bloque[i], reserve: R.reserve[i], fraisSortie: R.sortie[i], tresorerie: R.cash[i], engagements: R.engage[i], revenus: R.revenus[i], frais: R.frais[i], ...Object.fromEntries(ORDRE.map(c => [c, S.reduce((x, s, k) => x + (s.l.cat === c ? R.lignes[k][i] : 0), 0)])) }); if (i >= n) break; }
   return { ok: true, j0, n, dates, btcFinal: mk.BTC?.[n], final, gain, verse, retires, perf: verse > 0 ? gain / verse : null, twr: indice - 1, twrAn: an > 0 && indice > 0 ? Math.pow(indice, 1 / an) - 1 : null, tri: T, dd,
     cagr: !fluxTri.slice(1, -1).length && final > 0 ? Math.pow(final / p.capital, 1 / an) - 1 : null, reel: p.inflation == null ? null : final / growth(p.inflation, n),
-    mobilisable: R.mobil[n], cash: R.cash[n], reserve: R.reserve[n], engagements: R.engage[n], revenus: R.revenus[n], frais: R.frais[n], deficit, premierDeficit, lignes, categories, annuel, alertes, journal,
-    series: { patrimoine: tot, verse: R.verse, mobilisable: R.mobil, cash: R.cash, lignes: S.map((s, k) => ({ id: s.l.id, nom: s.l.nom, cat: s.l.cat, v: R.lignes[k] })) } };
+    mobilisable: R.mobil[n], indisponible: R.bloque[n], fraisSortie: R.sortie[n], cash: R.cash[n], reserve: R.reserve[n], engagements: R.engage[n], revenus: R.revenus[n], frais: R.frais[n], deficit, premierDeficit, lignes, categories, annuel, alertes, journal,
+    series: { patrimoine: tot, verse: R.verse, mobilisable: R.mobil, indisponible: R.bloque, fraisSortie: R.sortie, reserve: R.reserve, frais: R.frais, cash: R.cash, lignes: S.map((s, k) => ({ id: s.l.id, nom: s.l.nom, cat: s.l.cat, v: R.lignes[k] })) } };
 }
 /** Références communes : mêmes flux, mêmes hypothèses. */
-export function references(p) {
+export function references(p0) {
+  const { attente, ...p } = p0; // une référence place tout le capital : rien n'y attend un titre
   const b = { ...structuredClone(p), rebal: { mode: 'aucun' }, apportsCible: null }, etf = p.lignes.find(l => l.cat === 'etf') || LIGNE.etf();
-  return [{ ...b, nom: 'Référence 100 % BTC', lignes: [{ ...LIGNE.crypto('BTC'), id: 'refbtc', montant: p.capital }] }, { ...b, nom: 'Référence 100 % ETF', lignes: [{ ...structuredClone(etf), id: etf.id || 'refetf', montant: p.capital }] }, { ...b, nom: 'Liquidités sans rendement', lignes: [] }];
+  return [{ ...b, nom: 'Référence 100 % BTC', reference: true, lignes: [{ ...LIGNE.crypto('BTC'), id: 'refbtc', montant: p.capital }] }, { ...b, nom: 'Référence 100 % ETF', reference: true, lignes: [{ ...structuredClone(etf), id: etf.id || 'refetf', montant: p.capital }] }, { ...b, nom: 'Référence liquidités, sans rendement', reference: true, lignes: [] }];
 }
 export function exempleEquilibre(p, idf) {
   const L = [LIGNE.crypto('BTC'), LIGNE.crypto('ETH'), LIGNE.crypto('SOL'), LIGNE.etf(), LIGNE.pe(), LIGNE.minage(), LIGNE.action()];
@@ -256,8 +257,8 @@ export function exempleEquilibre(p, idf) {
 
 /** Un jour de la simulation : pour chaque placement, payé, déjà reçu, valeur et gain. La somme des gains égale le gain total. */
 export function detailJour(r, i) {
-  const date = r.dates[i], f = {}; for (const e of r.journal) if (e.date <= date && e.type !== 'déficit') { const x = f[e.ligne] ||= { paye: 0, recu: 0 }; if (e.montant < 0) x.paye -= e.montant; else x.recu += e.montant; }
-  const m = new Map(); r.series.lignes.forEach((l, k) => { const o = m.get(l.nom) || { nom: l.nom, cat: r.lignes[k].cat, valeur: 0 }; o.valeur += l.v[i]; m.set(l.nom, o); }); // deux lignes du même nom sont réunies
-  const lignes = [...m.values()].map(l => { const { paye = 0, recu = 0 } = f[l.nom] || {}; return { ...l, paye, recu, gain: l.valeur + recu - paye }; }), s = r.series;
-  return { date, lignes, cash: s.cash[i], patrimoine: s.patrimoine[i], verse: s.verse[i], gain: s.patrimoine[i] - s.verse[i], mobilisable: s.mobilisable[i], operations: r.journal.filter(e => e.date === date) };
+  const date = r.dates[i], f = {}; for (const e of r.journal) if (e.date <= date && e.type !== 'déficit') { const x = f[e.id ?? e.ligne] ||= { paye: 0, recu: 0 }; if (e.montant < 0) x.paye -= e.montant; else x.recu += e.montant; }
+  const m = new Map(); r.series.lignes.forEach((l, k) => { const o = m.get(l.id ?? l.nom) || { cle: l.id ?? l.nom, nom: l.nom, cat: l.cat, valeur: 0 }; o.valeur += l.v[i]; m.set(o.cle, o); });
+  const lignes = [...m.values()].map(l => { const { paye = 0, recu = 0 } = f[l.cle] || {}; return { ...l, paye, recu, gain: l.valeur + recu - paye }; }), s = r.series;
+  return { date, lignes, cash: s.cash[i], patrimoine: s.patrimoine[i], verse: s.verse[i], gain: s.patrimoine[i] - s.verse[i], mobilisable: s.mobilisable[i], indisponible: s.indisponible[i], reserve: s.reserve[i], fraisSortie: s.fraisSortie[i], frais: s.frais[i], operations: r.journal.filter(e => e.date === date) };
 }

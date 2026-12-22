@@ -1,6 +1,6 @@
 # Et si
 
-Simulateur personnel : ce que vaut maintenant, aux cours réels, un capital réparti entre cryptomonnaies, ETF, private equity, minage et actions, et quelle part reste récupérable. Tout est calculé et conservé sur l'appareil. Aucun compte, aucun ordre, aucune télémétrie. Ce n'est pas un conseil en investissement.
+Simulateur personnel : ce que vaut maintenant, aux cours réels, un capital réparti entre cryptomonnaies, ETF, capital-investissement, minage et actions, et quelle part reste mobilisable. Tout est calculé et conservé sur l'appareil. Aucun compte, aucun ordre, aucune télémétrie. Ce n'est pas un conseil en investissement.
 
 ## Installer sur iPhone
 

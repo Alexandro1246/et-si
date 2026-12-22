@@ -2,16 +2,35 @@
 import { indexeddb, memoire } from '../store/db.js'; import { Depot, ESPACES } from '../store/depot.js'; import { Synchro } from '../data/sync.js';
 import { toDay, clone, uid } from '../core/util.js'; import { dernierAvant } from '../core/risk.js';
 import { PF_DEFAUT, LIGNE, exempleEquilibre } from '../core/portfolio.js'; import { ETUDE_DEFAUT } from '../core/mining.js';
-export const S = { espace: 'etudes', route: '', pfs: [], sel: 0, etudes: [], esel: 0, hist: null, live: {}, watch: ['BTC', 'ETH', 'SOL'], reglages: { intervalle: 60, auto: true, horsLigne: false, cleAV: '' }, tmp: {} };
+export const S = { espace: 'etudes', route: '', pfs: [], sel: 0, etudes: [], esel: 0, hist: null, live: {}, watch: ['BTC', 'ETH', 'SOL'], reglages: { intervalle: 60, auto: true, horsLigne: false, cleAV: '' }, tmp: {}, choix: {} };
 export let db, depot, sync; export { ESPACES };
 export async function demarrer() {
   try { db = await indexeddb(); } catch (e) { db = memoire(); S.volatil = 'Stockage indisponible (' + e.message + ') : rien ne sera conservé après fermeture.'; }
-  depot = new Depot(db); const r = await db.get('meta', 'reglages'); if (r) Object.assign(S.reglages, r.v); const e = await db.get('meta', 'espace'); if (e) S.espace = e.v; const w = await db.get('meta', 'watch'); if (w) S.watch = w.v;
+  depot = new Depot(db); const r = await db.get('meta', 'reglages'); if (r) Object.assign(S.reglages, r.v); S.choix = (await db.get('meta', 'selection'))?.v || {}; await ouvrirEspacePerso(); const w = await db.get('meta', 'watch'); if (w) S.watch = w.v;
   sync = new Synchro(depot, { horsLigne: () => S.reglages.horsLigne || navigator.onLine === false });
   try { S.hist = await (await fetch('data/historique.json')).json(); } catch { S.hist = null; } await chargerEspace(); await chargerLive(); navigator.storage?.persist?.();
 }
 export const memo = (id, v) => db.put('meta', { id, v });
-export async function chargerEspace() { S.pfs = (await db.all('portefeuilles')).filter(p => p.espace === S.espace && p.genre !== 'comparateur').sort((a, b) => a.ordre - b.ordre); S.etudes = (await db.all('portefeuilles')).filter(p => p.espace === S.espace && p.genre === 'comparateur').sort((a, b) => a.ordre - b.ordre); S.sel = 0; S.esel = 0; S.tmp = {}; }
+// ---------- Espaces : la démonstration ne vit que le temps d'une session ----------
+const PERSO = ['etudes', 'reel'], SCENE = ['vueActifs', 'depuis', 'mesScenarios', 'scenActif']; let rangement = null; // réglages de simulation de l'utilisateur, mis de côté pendant la démonstration
+/** Espace à ouvrir au lancement. Une ancienne version a pu enregistrer « demo » : on revient alors à l'espace personnel, sans rien effacer. */
+export async function ouvrirEspacePerso() {
+  const v = (await db.get('meta', 'espace'))?.v; if (PERSO.includes(v)) { S.espace = v; return; }
+  S.espace = !(await db.all('portefeuilles')).some(p => p.espace === 'etudes') && (await db.all('operations')).some(o => o.espace === 'reel' && !o.annule) ? 'reel' : 'etudes'; if (v !== undefined) await memo('espace', S.espace);
+}
+export async function changerEspace(v) {
+  if (v === 'demo' && !rangement) { rangement = Object.fromEntries(SCENE.map(k => [k, S.reglages[k]])); Object.assign(S.reglages, { vueActifs: undefined, depuis: undefined, mesScenarios: [], scenActif: null }); }
+  if (v !== 'demo' && rangement) { Object.assign(S.reglages, rangement); rangement = null; }
+  S.espace = v; if (v !== 'demo') await memo('espace', v); await chargerEspace();
+}
+/** Quitte la démonstration pour l'espace personnel qui était ouvert avant elle. */
+export async function quitterDemo() { const v = (await db.get('meta', 'espace'))?.v; await changerEspace(PERSO.includes(v) ? v : 'etudes'); }
+export const garderReglages = () => memo('reglages', rangement ? { ...S.reglages, ...rangement } : S.reglages);
+/** Retient le plan ou l'étude choisis, par identifiant. En démonstration, rien n'est écrit. */
+export async function choisirPlan(i) { S.sel = S.pfs[i] ? i : 0; S.choix[S.espace] = S.pfs[S.sel]?.id; if (S.espace !== 'demo') await memo('selection', S.choix); }
+export async function choisirEtude(i) { S.esel = S.etudes[i] ? i : 0; S.choix[S.espace + '|comparateur'] = S.etudes[S.esel]?.id; if (S.espace !== 'demo') await memo('selection', S.choix); }
+export async function chargerEspace() { S.pfs = (await db.all('portefeuilles')).filter(p => p.espace === S.espace && p.genre !== 'comparateur').sort((a, b) => a.ordre - b.ordre); for (const o of S.pfs) for (const l of o.p.lignes) if (l.nom === 'Action (à renommer)') l.nom = LIGNE.action().nom; // ancien libellé par défaut
+  S.etudes = (await db.all('portefeuilles')).filter(p => p.espace === S.espace && p.genre === 'comparateur').sort((a, b) => a.ordre - b.ordre); S.sel = Math.max(0, S.pfs.findIndex(o => o.id === S.choix[S.espace])); S.esel = Math.max(0, S.etudes.findIndex(o => o.id === S.choix[S.espace + '|comparateur'])); S.tmp = {}; }
 export const nouveau = p => ({ id: uid('pf'), espace: S.espace, ordre: Date.now() + S.pfs.length, p });
 export const garderPf = o => db.put('portefeuilles', clone(o));
 export function pfVide(nom = 'Plan A') { const p = clone(PF_DEFAUT); p.nom = nom; p.lignes = [LIGNE.crypto('BTC'), LIGNE.crypto('ETH'), LIGNE.crypto('SOL'), LIGNE.etf(), LIGNE.pe(), LIGNE.minage(), LIGNE.action()].map(l => ({ ...l, id: uid('l') })); return p; }

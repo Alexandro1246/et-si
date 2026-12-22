@@ -11,15 +11,15 @@ export const lireP = (p, ch) => { const [o, k] = acces(p, ch); return o?.[k]; };
 export const poserP = (p, ch, v) => { const q = structuredClone(p), [o, k] = acces(q, ch); if (o) o[k] = v; return q; };
 export function parametres(p) {
   const r = [], add = (ch, nom, cat, pas, min = -0.95, max = 3, u = 'pct') => { const v = lireP(p, ch); if (typeof v === 'number') r.push({ chemin: ch, nom, cat, base: v, pas, min, max, unite: u }); };
-  const act = new Set();
+  const act = new Set(), P = p.parcours || {}, ecart = (k, nom, cat, pas) => { if (!P[k] || act.has('~' + k)) return; act.add('~' + k); add('decalage.' + k, nom + ' : écart au scénario, chaque année', cat, pas); }, cle = l => l.cat === 'crypto' ? (P[l.actif] ? l.actif : 'BTC') : l.cat; // sous un scénario, on décale ses années au lieu d'un taux qu'il remplace
   for (const l of p.lignes.filter(l => l.montant > 0)) {
     const L = 'lignes.' + l.id + '.';
-    if (l.cat === 'crypto' && l.mode === 'marche' && !act.has(l.actif)) { act.add(l.actif); add('marche.' + l.actif + '.r', l.actif + ' : évolution annuelle', 'crypto', 0.1); }
-    if (l.mode === 'taux') add(L + 'taux', l.nom + ' : taux annuel', l.cat, 0.05);
+    if (l.cat === 'crypto' && l.mode === 'marche' && !act.has(l.actif)) { act.add(l.actif); P[l.actif] ? ecart(l.actif, l.actif, 'crypto', 0.1) : add('marche.' + l.actif + '.r', l.actif + ' : évolution annuelle', 'crypto', 0.1); }
+    if (l.mode === 'taux') P[cle(l)] && l.cat !== 'minage' ? ecart(cle(l), l.nom, l.cat, 0.05) : add(L + 'taux', l.nom + ' : évolution annuelle', l.cat, 0.05);
     if ('fraisPct' in l && l.mode !== 'taux' || ['etf', 'action', 'crypto'].includes(l.cat)) add(L + 'fraisPct', l.nom + ' : frais d’entrée', l.cat, 0.005, 0, 0.5);
-    if (l.cat === 'pe' && l.mode !== 'taux') { if (!l.vl.length) add(L + 'vlAuto', l.nom + ' : croissance de la valeur', 'pe', 0.05); add(L + 'decote', l.nom + ' : décote de sortie', 'pe', 0.1, 0, 1); add(L + 'reportMois', l.nom + ' : report de sortie (mois)', 'pe', 12, 0, 120, 'mois'); }
-    if (l.cat === 'minage' && l.mode !== 'taux') { if (!act.has('BTC')) { act.add('BTC'); add('marche.BTC.r', 'BTC : évolution annuelle', 'minage', 0.1); }
-      add(L + 'mineur.diffAn', 'Minage : difficulté annuelle', 'minage', 0.1); add(L + 'mineur.elec', 'Minage : électricité', 'minage', 0.01, 0, 1, 'USD/kWh'); add(L + 'mineur.elecAn', 'Minage : hausse de l’électricité', 'minage', 0.05); add(L + 'mineur.remise', 'Minage : remise', 'minage', 0.1, 0, 1); add(L + 'mineur.revente', 'Minage : revente', 'minage', 0.2, 0, 2); add(L + 'mineur.prixTH', 'Minage : prix €/TH/s', 'minage', 5, 1, 500, '€'); }
+    if (l.cat === 'pe' && l.mode !== 'taux') { if (!l.vl.length) P.pe ? ecart('pe', l.nom, 'pe', 0.05) : add(L + 'vlAuto', l.nom + ' : croissance de la valeur', 'pe', 0.05); add(L + 'decote', l.nom + ' : décote de sortie', 'pe', 0.1, 0, 1); add(L + 'reportMois', l.nom + ' : report de sortie (mois)', 'pe', 12, 0, 120, 'mois'); }
+    if (l.cat === 'minage' && l.mode !== 'taux') { if (!act.has('BTC')) { act.add('BTC'); P.BTC ? ecart('BTC', 'BTC', 'minage', 0.1) : add('marche.BTC.r', 'BTC : évolution annuelle', 'minage', 0.1); }
+      P.minage ? ecart('minage', 'Minage, difficulté', 'minage', 0.1) : add(L + 'mineur.diffAn', 'Minage : difficulté annuelle', 'minage', 0.1); add(L + 'mineur.elec', 'Minage : électricité', 'minage', 0.01, 0, 1, 'USD/kWh'); add(L + 'mineur.elecAn', 'Minage : hausse de l’électricité', 'minage', 0.05); add(L + 'mineur.remise', 'Minage : remise', 'minage', 0.1, 0, 1); add(L + 'mineur.revente', 'Minage : revente', 'minage', 0.2, 0, 2); add(L + 'mineur.prixTH', 'Minage : prix €/TH/s', 'minage', 5, 1, 500, '€'); }
   }
   if (p.lignes.some(l => l.montant > 0 && (l.devise === 'USD' || l.cat === 'minage'))) add('marche.fxAn', 'USD pour 1 EUR : évolution annuelle', 'change', 0.03);
   return r;

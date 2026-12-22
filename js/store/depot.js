@@ -2,7 +2,7 @@
 import { FORMATS, valider } from '../core/csv.js';
 import { uid, toDay, fromDay, today, hash } from '../core/util.js';
 import { dernierAvant } from '../core/risk.js';
-export const ESPACES = { demo: 'Démo', etudes: 'Études', reel: 'Portefeuille réel' };
+export const ESPACES = { etudes: 'Simulations', reel: 'Portefeuille réel', demo: 'Démonstration' };
 const SERIES_MARCHE = { btc_usd: ['BTC/USD', 'USD pour 1 BTC'], usd_per_eur: ['USD/EUR', 'USD pour 1 EUR'], hashprice_usd_ph_day: ['HASHPRICE', 'USD/PH/s/jour'], difficulty: ['DIFFICULTE', 'sans unité'], network_hashrate_eh_s: ['RESEAU', 'EH/s'], subsidy_btc_block: ['SUBVENTION', 'BTC/bloc'], fees_btc_block: ['FRAIS_BLOC', 'BTC/bloc'], etf_eur: ['ETF/EUR', 'EUR par part'] };
 export const obsId = (serie, date, src, v) => [serie, date, src, v].join('|');
 export class Depot {

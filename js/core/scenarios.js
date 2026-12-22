@@ -1,7 +1,7 @@
 // Scénarios de l'utilisateur : un taux par année et par actif. Fonctions pures, le plan reçu n'est jamais modifié.
 import { toDay } from './util.js';
 /** Actifs réglables : nom, bornes et pas du curseur. minage : évolution de la difficulté du réseau. */
-export const ACTIFS_SCEN = { BTC: ['Bitcoin', -0.9, 2, 0.05], ETH: ['Ethereum', -0.9, 2, 0.05], SOL: ['Solana', -0.9, 2, 0.05], etf: ['ETF', -0.6, 0.6, 0.01], action: ['Actions', -0.8, 1, 0.01], pe: ['Private equity', -0.6, 0.6, 0.01], minage: ['Difficulté du minage', -0.5, 1.5, 0.05] };
+export const ACTIFS_SCEN = { BTC: ['Bitcoin', -0.9, 2, 0.05], ETH: ['Ethereum', -0.9, 2, 0.05], SOL: ['Solana', -0.9, 2, 0.05], etf: ['ETF', -0.6, 0.6, 0.01], action: ['Actions', -0.8, 1, 0.01], pe: ['Capital-investissement', -0.6, 0.6, 0.01], minage: ['Difficulté du minage', -0.5, 1.5, 0.05] };
 export const BAS = -0.95, HAUT = 100;
 /** Une année vide (null) garde le taux du plan. */
 export const taux = v => typeof v === 'number' && Number.isFinite(v) ? Math.min(HAUT, Math.max(BAS, v)) : null;
