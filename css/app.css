@@ -153,6 +153,7 @@ nav.bas a{font-size:.7rem}html{scroll-padding:70px 0 90px}
 .bloc.reel .rang{gap:1rem .9rem;margin-top:1.8rem}.bloc.reel{padding-bottom:2rem}
 .placements small{display:block;margin-top:.15rem;font-size:.86rem;color:var(--encre2)}
 h2.et-si{margin:1rem 0 1.2rem}.et-si+.scen{margin-bottom:1.3rem}.modif{margin:0 .45rem .9rem 0}.modif+.lignes,.modif+dl{margin-top:1.4rem}[data-act=versRepartition]{margin-bottom:2.4rem}
-.tete>.lien{min-height:44px}.tete .sousnav+.lien{margin-top:-1rem}.plans{margin:1rem 0 1.4rem}.plans label{display:flex;align-items:center;gap:.9rem;min-height:56px;border-bottom:1px solid var(--filet)}.plans input{width:22px;height:22px;flex:none;accent-color:var(--accent)}.plans small{display:block;color:var(--encre2)}
+.plans{margin:1rem 0 1.4rem}.plans label{display:flex;align-items:center;gap:.9rem;min-height:56px;border-bottom:1px solid var(--filet)}.plans input{width:22px;height:22px;flex:none;accent-color:var(--accent)}.plans small{display:block;color:var(--encre2)}
 .compare{margin:2rem 0 0;color:var(--encre2)}.compare+.choix2{margin-top:.5rem}.passe .essais{margin:.6rem 0 1.4rem}.passe .essais div{flex-wrap:wrap;gap:.1rem 1rem}.passe .essais dd{white-space:normal;margin-left:auto}
 .passe .essayes{margin-top:1.3rem}
+.tete .outils{width:100%;gap:.9rem;margin:1.2rem 0 0}.tete .sousnav+.outils{margin-top:1rem}
