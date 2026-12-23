@@ -8,10 +8,11 @@ const alias = a => ({ XBT: 'BTC' }[a] || a);
 const EXPO_BTC = a => a === 'BTC' || a.startsWith('MINEUR:');
 /**
  * prix(actif) -> {eur, date, source, ancien} ou null ; change(devise, date) -> unités de devise pour 1 EUR, ou null.
+ * frais_inclus, sur un apport, est une part du montant payé : il est compté dans les frais sans réduire la trésorerie.
  * Les frais en devise d'échange réduisent la trésorerie ; les frais en actif réduisent la position.
  */
 export function etatPortefeuille(ops, { prix, change, jusqua = '9999', operateurs = ['gomining'] }) {
-  const P = {}, alertes = [], cash = {}, revenus = [], flux = [], frais = { eur: 0n, inconnus: [] }, transferts = {}, fonds = {}, valos = {}, sansCout = []; let apports = 0n, retraits = 0n, real = 0n;
+  const P = {}, alertes = [], cash = {}, revenus = [], flux = [], frais = { eur: 0n, inconnus: [] }, transferts = {}, fonds = {}, valos = {}, sansCout = []; let apports = 0n, retraits = 0n, real = 0n, inclus = 0n;
   const pos = (c, a) => P[c + '|' + a] ||= { compte: c, actif: a, q: 0n, cout: 0n, coutInconnu: false };
   const eur = (m, dev, d, quoi) => { if (dev === 'EUR') return m; const x = change(dev, d); if (!x) { alertes.push('Change ' + dev + ' absent au ' + d.slice(0, 10) + ' : ' + quoi + ' non converti.'); return null; } return D.div(m, D.parse(x)); };
   const mv = (dev, m, compte) => { cash[compte + '|' + dev] = (cash[compte + '|' + dev] || 0n) + m; };
@@ -24,7 +25,7 @@ export function etatPortefeuille(ops, { prix, change, jusqua = '9999', operateur
     if (t === 'deposit' || t === 'withdrawal') { const s = t === 'deposit' ? 1n : -1n;
       if (FIAT.has(a)) { mv(a, s * q, c); const e = eur(q, a, d, ref); if (e !== null) { s > 0n ? apports += e : retraits += e; flux.push({ date: jour, v: Number(-s) * D.num(e) }); } }
       else { const p = pos(c, a), v = pu !== null ? eur(D.mul(q, pu), dev, d, ref) : null; if (s > 0n) { p.q += q; if (v !== null) { p.cout += v; apports += v; flux.push({ date: jour, v: -D.num(v) }); } else { p.coutInconnu = true; sansCout.push({ id: o.event_id, actif: a, quantite: o.quantity, date: jour }); } } else { const x = sortir(p, q, ref); if (v !== null) { retraits += v; real += v - x; flux.push({ date: jour, v: D.num(v) }); } } }
-      payeFrais(); }
+      if (s > 0n && o.frais_inclus) { const x = D.parse(o.frais_inclus); inclus += x; frais.eur += x; } payeFrais(); }
     else if (t === 'buy') { const m = D.mul(q, pu), e = eur(m, dev, d, ref), p = pos(c, a); mv(dev, -m, c); p.q += q; if (e === null) p.coutInconnu = true; else p.cout += e; if (feeEur && FIAT.has(fd)) p.cout += feeEur; payeFrais(); }
     else if (t === 'sell') { const m = D.mul(q, pu), e = eur(m, dev, d, ref), p = pos(c, a), x = sortir(p, q, ref); mv(dev, m, c); payeFrais(); if (e !== null && !p.coutInconnu) real += e - x - (feeEur || 0n); }
     else if (t === 'dividend') { mv(dev, pu !== null ? D.mul(q, pu) : q, c); const e = eur(pu !== null ? D.mul(q, pu) : q, dev, d, ref); if (e !== null) revenus.push({ date: jour, type: 'Dividende', actif: a, eur: D.num(e) }); payeFrais(); }
@@ -47,7 +48,7 @@ export function etatPortefeuille(ops, { prix, change, jusqua = '9999', operateur
     return { actif: a, engage: D.num(f.engage), appele: ap, distribue: di, restant: Math.max(0, D.num(f.engage) - ap), valeur: vl, vlDate: v?.date || null, vlAnterieure: v && f.dernierFlux > v.date, dpi: ap > 0 ? di / ap : null, tvpi: ap > 0 && vl !== null ? (di + vl) / ap : null, tri: vl !== null ? tri([...f.flux.map(x => ({ t: Date.parse(x.date) / 864e5, v: x.v })), { t: Date.parse(v.date) / 864e5, v: vl }]) : { ok: false, motif: 'aucune valeur liquidative' } }; });
   const tres = []; for (const [k, m] of Object.entries(cash)) { if (m === 0n) continue; const [compte, dev] = k.split('|'), x = dev === 'EUR' ? 1 : change(dev, jusqua === '9999' ? new Date().toISOString() : jusqua); const v = x ? D.num(m) / x : null; tres.push({ compte, devise: dev, montant: D.str(m), valeur: v }); if (v === null) sans.push('Liquidités ' + dev); else { connu += v; if (operateurs.some(o => compte.toLowerCase().includes(o))) operateur += v; } if (m < 0n) alertes.push('Trésorerie ' + dev + ' négative sur ' + compte + ' : un apport manque sans doute au registre.'); }
   const poids = [...positions.map(p => ({ nom: p.actif + ' · ' + p.compte, v: p.valeur })), ...F.map(f => ({ nom: f.actif, v: f.valeur })), ...tres.map(t => ({ nom: 'Liquidités ' + t.devise + ' · ' + t.compte, v: t.valeur }))].filter(x => x.v !== null).map(x => ({ ...x, poids: connu > 0 ? x.v / connu : null }));
-  return { positions, fonds: F, tresorerie: tres, connu, sansValorisation: sans, apports: D.num(apports), retraits: D.num(retraits), realise: D.num(real), latent, revenus, totalRevenus: revenus.reduce((s, r) => s + r.eur, 0), frais: D.num(frais.eur), fraisEnActif: frais.inconnus, sansCout, gain: sans.length || sansCout.length ? null : connu + D.num(retraits) - D.num(apports), btcExpo, operateur, bloque, poids, alertes, flux, nb: L.length };
+  return { positions, fonds: F, tresorerie: tres, connu, sansValorisation: sans, apports: D.num(apports), retraits: D.num(retraits), realise: D.num(real), latent, revenus, totalRevenus: revenus.reduce((s, r) => s + r.eur, 0), frais: D.num(frais.eur), fraisInclus: D.num(inclus), fraisEnActif: frais.inconnus, sansCout, gain: sans.length || sansCout.length ? null : connu + D.num(retraits) - D.num(apports), btcExpo, operateur, bloque, poids, alertes, flux, nb: L.length };
 }
 /** Relevé de minage : brut → charges → net → affectation → solde. */
 export function rapprocher(releves) { let solde = 0; return releves.slice().sort((a, b) => a.date_utc < b.date_utc ? -1 : 1).map(r => { const btc = (r.net_btc || 0) - (r.reinvested_btc || 0); solde += btc; const chargesUsd = r.electricity_usd === null || r.service_usd === null ? null : r.electricity_usd + r.service_usd - (r.discount_usd || 0), chargesBtc = r.gross_btc === null ? null : r.gross_btc - r.net_btc; return { ...r, chargesUsd, chargesBtc, coursImplicite: chargesUsd > 0 && chargesBtc > 0 ? chargesUsd / chargesBtc : null, affecte: r.reinvested_btc || 0, conserve: btc, solde }; }); }
