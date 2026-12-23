@@ -1,5 +1,5 @@
 // Le portefeuille réel vu depuis « Mes actifs » : un résumé en lecture seule, et le départ d'une simulation. Le registre des opérations n'est jamais modifié ici.
-import { h } from './dom.js'; import { S, pfVide, changerEspace, garderReglages } from './etat.js'; import { evaluer, suivreCours } from './p_portefeuille.js'; import { nomActif } from './p_apport.js'; import { TITRES } from '../data/titres.js';
+import { h } from './dom.js'; import { S, pfVide, changerEspace, garderReglages } from './etat.js'; import { evaluer, suivreCours } from './p_portefeuille.js'; import { nomActif, listePlacements } from './p_apport.js'; import { TITRES } from '../data/titres.js';
 import { SANS_COURS } from '../core/ledger.js'; import { LIGNE } from '../core/portfolio.js'; import { fmt, uid, today } from '../core/util.js'; import { signeDe, montant, ajouter } from './p_simulateur.js'; import { rendre as maj } from './app.js';
 const FIAT = 'Argent disponible';
 /** Une ligne par placement, tous comptes réunis, de la plus grosse à la plus petite. v est null quand aucun cours n'est connu. */
@@ -8,7 +8,7 @@ export function parActif(r) { const M = new Map(), plus = (k, nom, v) => { const
 export async function monReel() {
   if (S.espace === 'demo') return ''; const { L, r } = await evaluer(today(), 'reel'), ici = S.espace === 'reel'; if (!L.length) return ''; suivreCours(L); const A = parActif(r), n = ici ? A.length : 5;
   return `<section class="bloc ouvert reel" id="reel"><h2>Mon portefeuille réel</h2><p class="montant">${montant(r.connu)}</p><p class="gain ${signeDe(r.gain)}">${r.gain === null ? (r.sansCout.length ? 'Gain non calculable : il manque un montant payé.' : 'Total des placements dont le cours est connu.') : fmt.signe(r.gain) + ' de gain total'}</p>
-  <dl class="lignes">${A.slice(0, n).map(x => `<div><dt>${h(x.nom)}</dt><dd>${x.v === null ? 'cours inconnu' : fmt.eur(x.v)}</dd></div>`).join('')}</dl>${A.length > n ? `<p class="petit sous">Et ${A.length - n} autre${A.length - n > 1 ? 's' : ''}.</p>` : ''}
+  ${ici ? listePlacements(A) : `<dl class="lignes">${A.slice(0, n).map(x => `<div><dt>${h(x.nom)}</dt><dd>${x.v === null ? 'cours inconnu' : fmt.eur(x.v)}</dd></div>`).join('')}</dl>`}${A.length > n ? `<p class="petit sous">Et ${A.length - n} autre${A.length - n > 1 ? 's' : ''}.</p>` : ''}
   <div class="rang noprint">${r.connu > 0 ? `<button${ici ? ' class="p"' : ''} data-act="simulerReel">Simuler avec ce portefeuille</button>` : ''}${ici ? '<button data-act="apport">Ajouter un placement</button>' : ''}<button data-act="voirReel">Voir le détail</button></div></section>`;
 }
 /** Plan de simulation qui reprend la valeur actuelle de chaque placement. Ce qui n'a pas de modèle reste en argent non réparti. */
