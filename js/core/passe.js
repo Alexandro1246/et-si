@@ -5,7 +5,7 @@ export const DEBUT_PASSE = '2016-01-31', MINIMUM = 12;
 export const repere = l => enAttente(l) ? null : l.cat === 'crypto' ? ({ BTC: 'BTC', ETH: 'ETH' }[l.actif] || null) : l.cat === 'etf' || l.cat === 'action' ? 'SP' : null;
 /**
  * series : { BTC, ETH, SP } en euros, [[jour, cours]]. Les lignes sans historique et l'argent non réparti gardent leur montant.
- * Renvoie { n, pertes, pire, milieu, mieux, creux, couvert, fixes, de, a, verse, mois } ; n = 0 si rien n'est couvert.
+ * Renvoie { n, pertes, pire, milieu, mieux, creux, couvert, fixes, premier, dernier, verse, mois } ; n = 0 si rien n'est couvert.
  */
 export function passe(p, series, mois) {
   const L = p.lignes.filter(l => l.montant > 0), T = {}, fixes = []; let place = 0;
@@ -19,6 +19,6 @@ export function passe(p, series, mois) {
     for (let m = 1; m <= mois; m++) { v = fixe0 + fixeM * m; for (let n = 0; n < K.length; n++) { q[n] += parMois * part[n] / f[m][1][n]; v += q[n] * f[m][1][n]; } const mis = p.capital + parMois * m; if (!creux || v / mis < creux.valeur / creux.verse) creux = { valeur: v, verse: mis, date: fromDay(f[m][0]), debut: fromDay(f[0][0]) }; }
     R.push({ valeur: v, debut: fromDay(f[0][0]), fin: fromDay(f[mois][0]) });
   }
-  if (!R.length) return vide; const de = R[0].debut, a = R.at(-1).debut, S = R.slice().sort((x, y) => x.valeur - y.valeur);
-  return { ...vide, n: R.length, pertes: R.filter(x => x.valeur < verse - 0.005).length, pire: S[0], milieu: S[S.length - 1 >> 1], mieux: S.at(-1), creux, de, a };
+  if (!R.length) return vide; const S = R.slice().sort((x, y) => x.valeur - y.valeur);
+  return { ...vide, n: R.length, pertes: R.filter(x => x.valeur < verse - 0.005).length, pire: S[0], milieu: S[S.length - 1 >> 1], mieux: S.at(-1), creux, premier: R[0], dernier: R.at(-1) };
 }
