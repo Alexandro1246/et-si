@@ -1,5 +1,5 @@
 // Hors ligne : fichiers de l'application en cache. Les cours ne passent jamais par ce cache.
-const V = 'inv001-1.14.0';
+const V = 'inv001-1.15.0';
 const F = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fontes/bricolage-grotesque.woff2', 'fontes/atkinson-hyperlegible-next.woff2', 'icones/icone.svg', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png', 'data/historique.json', ...['app', 'dom', 'etat', 'demo', 'import', 'mc.worker', 'p_simulateur', 'p_scenarios', 'p_guide', 'p_apport', 'p_passe', 'p_reel', 'cours', 'p_comparateur', 'p_marches', 'p_portefeuille', 'p_minage', 'p_historique', 'p_risques', 'p_comparer', 'p_donnees'].map(f => 'js/ui/' + f + '.js'), ...['util', 'finance', 'mining', 'portfolio', 'risk', 'csv', 'ledger', 'recette', 'ajuster', 'scenarios', 'passe', 'direct', 'lecture'].map(f => 'js/core/' + f + '.js'), 'js/data/fournisseurs.js', 'js/data/sync.js', 'js/data/titres.js', 'js/theme.js', 'js/store/db.js', 'js/store/depot.js', ...['marche', 'offres_mineurs', 'releves_minage', 'operations', 'cours'].map(f => 'modeles_csv/' + f + '.csv')];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
